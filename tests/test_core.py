@@ -12,7 +12,7 @@ from padwan_ai.conversation import (
 )
 from padwan_ai.errors import LLMError
 from padwan_ai.gemini.client import GeminiClient, is_gemini_model
-from padwan_ai.grok.client import GrokClient, is_grok_model
+from padwan_ai.grok.client import GROK_MODELS, GrokClient, is_grok_model
 from padwan_ai.mistral.client import MistralClient, is_mistral_model
 from padwan_ai.models import ChatResponse, ToolCall, ToolCallFunction, UsageToken
 from padwan_ai.openai.client import OpenAIClient, is_openai_model
@@ -249,6 +249,12 @@ def test_is_model(func, model, expected: bool):
         pytest.param("gpt-5.6-sol", OpenAIClient, nullcontext(), id="openai-gpt5.6"),
         pytest.param("grok-3", GrokClient, nullcontext(), id="grok"),
         pytest.param("grok-4.7", GrokClient, nullcontext(), id="grok-4.7"),
+        pytest.param(
+            "grok-4.6-latest", GrokClient, nullcontext(), id="grok-4.6-latest"
+        ),
+        pytest.param(
+            "grok-4.7-latest", GrokClient, nullcontext(), id="grok-4.7-latest"
+        ),
         pytest.param("grok-build-latest", GrokClient, nullcontext(), id="grok-build"),
         pytest.param("voyage-4", VoyageClient, nullcontext(), id="voyage"),
         pytest.param("unknown-xyz", OpenAIClient, nullcontext(), id="unknown-fallback"),
@@ -258,6 +264,17 @@ def test_llm_client_routing(model: str, expected_type: type, ctx):
     with ctx:
         client = LLMClient(model, api_key="fake-key")
         assert isinstance(client, expected_type)
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        pytest.param("grok-4.6-latest", id="grok-4.6-latest"),
+        pytest.param("grok-4.7-latest", id="grok-4.7-latest"),
+    ],
+)
+def test_grok_model_alias_is_tracked(model: str):
+    assert model in GROK_MODELS
 
 
 def test_llm_client_passes_params():
