@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796117132982,
+  "lastUpdate": 1796158529284,
   "repoUrl": "https://github.com/polarsen-io/padwan-ai",
   "entries": {
     "Import Performance": [
@@ -8027,6 +8027,66 @@ window.BENCHMARK_DATA = {
             "name": "3.15 · padwan_ai.otel",
             "value": 244.67,
             "range": "16.19",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "julien.brayere@obitrain.com",
+            "name": "Julien Brayere",
+            "username": "Andarius"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c40666c0699fab4e6ecd360f61b50c7d91f208ad",
+          "message": "chore: switch type checking from pyright to ty (#213)\n\n* chore: switch type checking from pyright to ty\n\n* fix(types): resolve ty diagnostics and drop stale ignores",
+          "timestamp": "2026-12-01T21:54:40+01:00",
+          "tree_id": "bc9f67c1f606915c061328dbf20c853fce01881f",
+          "url": "https://github.com/polarsen-io/padwan-ai/commit/c40666c0699fab4e6ecd360f61b50c7d91f208ad"
+        },
+        "date": 1796158528547,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "3.13 · padwan_ai (facade)",
+            "value": 232.66,
+            "range": "7.23",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.openai",
+            "value": 238.05,
+            "range": "6.23",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.otel",
+            "value": 246.39,
+            "range": "2.53",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai (facade)",
+            "value": 52.68,
+            "range": "0.98",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.openai",
+            "value": 192.77,
+            "range": "8.24",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.otel",
+            "value": 235.75,
+            "range": "3.74",
             "unit": "ms"
           }
         ]
