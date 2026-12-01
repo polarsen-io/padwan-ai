@@ -406,7 +406,8 @@ type _CapturedToolCall = ToolCall | ChatCompletionMessageCustomToolCall
 
 def _tool_call_function(call: _CapturedToolCall) -> ToolCallFunction:
     if "custom" in call:
-        return {"name": call["custom"]["name"], "arguments": call["custom"]["input"]}
+        custom = cast(ChatCompletionMessageCustomToolCall, call)["custom"]
+        return {"name": custom["name"], "arguments": custom["input"]}
     return call["function"]
 
 

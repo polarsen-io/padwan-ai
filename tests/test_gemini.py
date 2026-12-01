@@ -413,7 +413,7 @@ class TestGenConfig:
                 {"total": 0, "input": 0, "output": 0},
             )
 
-        client.complete = fake_complete  # type: ignore[method-assign]
+        client.complete = fake_complete
         await client.complete_chat([{"role": "user", "content": "hi"}])
 
         body = recorded["body"]
@@ -456,7 +456,7 @@ class TestGenConfig:
                 {"total": 0, "input": 0, "output": 0},
             )
 
-        client.complete = fake_complete  # type: ignore[method-assign]
+        client.complete = fake_complete
         response, _ = await client.complete_chat([{"role": "user", "content": "hi"}])
         assert response["content"] == "the real answer"
         assert thoughts == ["thinking out loud..."]
@@ -525,7 +525,7 @@ async def test_generate_speech(
     text, kwargs: dict, sent_parts: list, speech_config: dict, parts: list, ctx
 ):
     client = GeminiClient(api_key="test")
-    client.complete = AsyncMock(  # type: ignore[method-assign]
+    client.complete = AsyncMock(
         return_value=(
             {"candidates": [{"content": {"parts": parts}}]},
             {"total": 0, "input": 0, "output": 0},

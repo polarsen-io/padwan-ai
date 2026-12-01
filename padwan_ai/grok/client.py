@@ -1,5 +1,5 @@
 import dataclasses
-from typing import ClassVar, Literal, get_args
+from typing import TYPE_CHECKING, ClassVar, Literal, get_args
 
 from .._base import Provider, env_api_key
 from ..errors import LLMError
@@ -14,6 +14,9 @@ from .types import (
     ListBatchesResponse,
     ListBatchResultsResponse,
 )
+
+if TYPE_CHECKING:
+    from ..openai.types import CreateChatCompletionRequest
 
 GrokModel = Literal[
     "grok-3",
@@ -134,12 +137,11 @@ class GrokClient(_GrokAuth, _OpenAIBase):
             raise LLMError(self.provider, "No model specified")
         items: list[BatchRequestItem] = []
         for idx, req in enumerate(requests):
+            completion: CreateChatCompletionRequest = {**req.body, "model": _model}
             items.append(
                 BatchRequestItem(
                     batch_request_id=req.custom_id or f"request-{idx}",
-                    batch_request=BatchRequestPayload(
-                        chat_get_completion={**req.body, "model": _model}
-                    ),
+                    batch_request=BatchRequestPayload(chat_get_completion=completion),
                 )
             )
         body = AddBatchRequestsBody(batch_requests=items)

@@ -110,7 +110,7 @@ async def test_handler_validates_before_calling(
         )
 
 
-async def _unannotated(query, limit: int = 1) -> str:  # type: ignore[no-untyped-def]
+async def _unannotated(query, limit: int = 1) -> str:
     return query
 
 

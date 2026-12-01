@@ -386,29 +386,30 @@ def tool(
         return lambda f: tool(
             f, name=name, description=description, validator=validator
         )
+    fn_name: str = getattr(fn, "__name__")
     hints = get_type_hints(fn, include_extras=True)
     fields: list[_Field] = []
     for param_name, param in inspect.signature(fn).parameters.items():
         if param.kind not in _KEYWORD_KINDS:
             raise TypeError(
-                f"tool {fn.__name__!r}: parameter {param_name!r} must be passable by keyword"
+                f"tool {fn_name!r}: parameter {param_name!r} must be passable by keyword"
             )
         if param_name not in hints:
             raise TypeError(
-                f"tool {fn.__name__!r}: parameter {param_name!r} needs a type annotation"
+                f"tool {fn_name!r}: parameter {param_name!r} needs a type annotation"
             )
         if param.default is inspect.Parameter.empty:
             fields.append((param_name, hints[param_name]))
         else:
             fields.append((param_name, hints[param_name], param.default))
     backend = _resolve(validator, hints)
-    schema, validate = backend.compile(f"{fn.__name__}_args", fields)
+    schema, validate = backend.compile(f"{fn_name}_args", fields)
 
     async def handler(args: dict[str, Any]) -> Any:
         return backend.dump(await fn(**validate(args)))
 
     return McpTool(
-        name=name or fn.__name__,
+        name=name or fn_name,
         description=description
         if description is not None
         else (inspect.getdoc(fn) or ""),

@@ -6,7 +6,7 @@ import inspect
 import os.path
 import re
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from importlib.metadata import version as _pkg_version
@@ -150,7 +150,7 @@ class McpTransport(Protocol):
     def auto_prefix(self) -> str: ...
     @property
     def label(self) -> str: ...
-    async def __aenter__(self) -> Self: ...
+    async def __aenter__(self) -> "McpTransport": ...
     async def __aexit__(self, *args: object) -> None: ...
     async def ping(self) -> None: ...
 
@@ -245,7 +245,7 @@ async def _cancel_on_abort(
     cancel: Callable[[str, str | None], Awaitable[None]],
     request_id: str,
     method: _RpcMethod,
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     """On task cancel, send `notifications/cancelled` (best-effort, 1s cap), then re-raise."""
     try:
         yield
@@ -406,9 +406,9 @@ class McpStreamable:
     def _headers(self, accept: str = "application/json") -> dict[str, str]:
         return _mcp_headers(accept, self._session_id, self.token)
 
-    def _dispatch_progress(self, params: dict[str, Any]) -> None:
+    def _dispatch_progress(self, params: ProgressEvent) -> None:
         if self.on_progress is not None:
-            self.on_progress(params)  # type: ignore[arg-type]
+            self.on_progress(params)
 
     async def _rpc(
         self,
@@ -756,7 +756,8 @@ class McpStdio:
         """Graceful close → SIGTERM → SIGKILL, with zombie reaping."""
         if self._process is None:
             return
-        self._process.stdin.close()  # type: ignore[union-attr]
+        if self._process.stdin is not None:
+            self._process.stdin.close()
         for signal in (None, "terminate", "kill"):
             if signal is not None:
                 getattr(self._process, signal)()
@@ -861,7 +862,7 @@ class McpStdio:
                         and msg.get("params")
                         and self.on_progress is not None
                     ):
-                        self.on_progress(msg["params"])  # type: ignore[arg-type]
+                        self.on_progress(msg["params"])
         except asyncio.CancelledError:
             log.debug("MCP stdio reader cancelled")
         except Exception:

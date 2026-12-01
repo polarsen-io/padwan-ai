@@ -27,7 +27,3 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --all-extras --all-groups
-
-      # Pre-fetch pyright's node runtime; the agent firewall blocks it later
-      - name: Warm up pyright
-        run: uv run pyright --version

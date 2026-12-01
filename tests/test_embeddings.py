@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -11,8 +12,8 @@ from padwan_ai import (
     VoyageClient,
     vectors,
 )
-from padwan_ai._base import LLMClientBase
 from padwan_ai.errors import LLMError
+from padwan_ai.openai.client import _OpenAIBase
 
 OPENAI_PAYLOAD = {
     "object": "list",
@@ -79,12 +80,17 @@ GEMINI_PAYLOAD = {"embeddings": [{"values": [0.1, 0.2]}]}
     ],
 )
 async def test_fetch_embeddings_request(
-    client: LLMClientBase, kwargs: dict, path: str, body: dict, payload: dict, make_resp
+    client: _OpenAIBase | GeminiClient,
+    kwargs: dict,
+    path: str,
+    body: dict,
+    payload: dict,
+    make_resp,
 ):
     client._session = AsyncMock()
     client._session.post.return_value = make_resp(200, payload)
 
-    result = await client.fetch_embeddings(["a", "b"], **kwargs)  # type: ignore[attr-defined]
+    result = await client.fetch_embeddings(["a", "b"], **kwargs)
 
     client._session.post.assert_awaited_once_with(path, json=body)
     assert result == payload
@@ -124,12 +130,16 @@ async def test_fetch_embeddings_request(
     ],
 )
 async def test_fetch_embeddings_input_and_model_guard(
-    client: LLMClientBase, input: str, expected_input: str | None, ctx, make_resp
+    client: _OpenAIBase | GeminiClient,
+    input: str,
+    expected_input: str | None,
+    ctx,
+    make_resp,
 ):
     client._session = AsyncMock()
     client._session.post.return_value = make_resp(200, {})
     with ctx:
-        await client.fetch_embeddings(input)  # type: ignore[attr-defined]
+        await client.fetch_embeddings(input)
     if expected_input is None:
         client._session.post.assert_not_awaited()
         return
@@ -174,5 +184,5 @@ async def test_fetch_embeddings_input_and_model_guard(
         ),
     ],
 )
-def test_vectors(resp: dict, provider: str, expected: list[list[float]]):
-    assert vectors(resp, provider) == expected  # type: ignore[arg-type]
+def test_vectors(resp: Any, provider: Any, expected: list[list[float]]):
+    assert vectors(resp, provider) == expected

@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import nullcontext
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -47,7 +48,7 @@ async def test_sse_extension_propagates_cancellation(cancel, leaked, expectation
 
     async def read():
         if leaked:
-            asyncio.current_task().cancel()  # pyright: ignore[reportOptionalMemberAccess]
+            cast(asyncio.Task[Any], asyncio.current_task()).cancel()
             try:
                 await asyncio.sleep(0)
             except asyncio.CancelledError:

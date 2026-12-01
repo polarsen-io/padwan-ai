@@ -32,6 +32,7 @@ from .models import (
     BatchEmbedContentsBody,
     BatchJobResponse,
     CompletionBody,
+    Content,
     EmbedContentRequest,
     EmbedContentsResponse,
     GeminiPart,
@@ -325,10 +326,9 @@ class GeminiClient(_GeminiAuth, LLMClientBase[GeminiRetry], GeminiToolMixin):
 
         A `{speaker: voice}` mapping enables multi-speaker; names must match the script or line speakers.
         """
+        speech: SpeechConfig
         if isinstance(voice, str):
-            speech: SpeechConfig = {
-                "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}
-            }
+            speech = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}
         else:
             speech = {
                 "multiSpeakerVoiceConfig": {
@@ -694,7 +694,7 @@ class GeminiChatStream(ChatStream, GeminiToolMixin):
         System messages are translated to Gemini's systemInstruction field.
         Handles AssistantToolMessage and ToolResultMessage for tool flows.
         """
-        contents = []
+        contents: list[Content] = []
         system_parts: list[str] = []
         for msg in messages:
             role = msg["role"]

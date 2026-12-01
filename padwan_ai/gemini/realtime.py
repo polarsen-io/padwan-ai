@@ -1,5 +1,5 @@
 import base64
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Literal, cast, get_args
@@ -117,7 +117,7 @@ class GeminiRealtimeClient(_GeminiAuth, RealtimeClientBase["GeminiRealtimeConnec
         return {"setup": setup}
 
     @asynccontextmanager
-    async def _connect(self) -> AsyncIterator["GeminiRealtimeConnection"]:
+    async def _connect(self) -> AsyncGenerator["GeminiRealtimeConnection"]:
         resp = await self.session.get(
             self.base_url,
             timeout=self.timeout,

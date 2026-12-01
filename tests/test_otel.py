@@ -803,9 +803,7 @@ async def test_gemini_live_key_not_recorded_on_otel_spans(
 async def test_mcp_tool_call_emits_span(otel_setup):
     exporter, reader = otel_setup
     mcp = McpStreamable(url="https://mcp.example.com/mcp")
-    mcp._rpc = AsyncMock(  # type: ignore[method-assign]
-        return_value={"content": [{"type": "text", "text": "ok"}]}
-    )
+    mcp._rpc = AsyncMock(return_value={"content": [{"type": "text", "text": "ok"}]})
 
     await mcp._call("search", {"q": "x"})
 
@@ -826,9 +824,7 @@ async def test_mcp_tool_call_emits_span(otel_setup):
 async def test_agent_mcp_call_enriches_tool_span_without_duplicate(otel_setup):
     exporter, reader = otel_setup
     mcp = McpStreamable(url="https://mcp.example.com/mcp")
-    mcp._rpc = AsyncMock(  # type: ignore[method-assign]
-        return_value={"content": [{"type": "text", "text": "ok"}]}
-    )
+    mcp._rpc = AsyncMock(return_value={"content": [{"type": "text", "text": "ok"}]})
     tool = McpTool(
         name="search",
         description="Search",

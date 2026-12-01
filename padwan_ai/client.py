@@ -196,7 +196,7 @@ def LLMClient(
 # The literal overloads intentionally overlap the str fallback (which assumes
 # OpenAI, mirroring the runtime prefix dispatch), hence the overlap ignore.
 @overload
-def RealtimeClient(  # pyright: ignore[reportOverlappingOverload]
+def RealtimeClient(
     model: GeminiModel | GeminiLiveModel,
     *,
     instructions: str | None = None,

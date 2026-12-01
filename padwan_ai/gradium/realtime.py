@@ -289,7 +289,7 @@ class GradiumRealtimeTTSClient(
         return setup
 
     @asynccontextmanager
-    async def _connect(self) -> AsyncIterator[GradiumTTSConnection]:
+    async def _connect(self) -> AsyncGenerator[GradiumTTSConnection]:
         conn = await _handshake(
             self, "speech/tts", self.setup_payload(), GradiumTTSConnection
         )
@@ -325,7 +325,7 @@ class GradiumRealtimeSTTClient(
         }
 
     @asynccontextmanager
-    async def _connect(self) -> AsyncIterator[GradiumSTTConnection]:
+    async def _connect(self) -> AsyncGenerator[GradiumSTTConnection]:
         conn = await _handshake(
             self, "speech/asr", self.setup_payload(), GradiumSTTConnection
         )
@@ -368,7 +368,7 @@ class GradiumRealtimeS2SClient(
         return setup
 
     @asynccontextmanager
-    async def _connect(self) -> AsyncIterator[GradiumS2SConnection]:
+    async def _connect(self) -> AsyncGenerator[GradiumS2SConnection]:
         conn = await _handshake(
             self, "speech/s2s", self.setup_payload(), GradiumS2SConnection
         )

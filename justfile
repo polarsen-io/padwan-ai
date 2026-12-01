@@ -39,7 +39,7 @@ e2e-vllm *args: vllm-up
 # Type check
 [group('dev')]
 check:
-    uv run pyright padwan_ai/
+    uv run ty check
 
 # Lint
 [group('dev')]

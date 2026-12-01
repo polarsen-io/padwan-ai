@@ -416,7 +416,7 @@ class _OpenAIBase(_OpenAIAuth, LLMClientBase[Retry], OpenAIToolMixin):
             raise LLMError(self.provider, "No model specified")
         body: CreateEmbeddingRequest = {"model": _model, "input": input}
         if dimensions is not None:
-            body[self._embedding_dimensions_key] = dimensions  # pyright: ignore[reportGeneralTypeIssues]
+            body.update(cast(typing.Any, {self._embedding_dimensions_key: dimensions}))
         if extra_params:
             body.update(cast(typing.Any, extra_params))
         resp = await self.session.post("/embeddings", json=body)
