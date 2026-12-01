@@ -25,11 +25,11 @@ CI runs these on Python 3.13, 3.14 and 3.15; run them before opening a PR:
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run pyright
+uv run ty check
 uv run pytest
 ```
 
-`ruff format` also formats Python code blocks in `docs/*.md`, and `pyright` also checks `tests/`.
+`ruff format` also formats Python code blocks in `docs/*.md`, and `ty` also checks `tests/`.
 
 ### End-to-end tests
 

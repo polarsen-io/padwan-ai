@@ -12,7 +12,7 @@ Setup, workflow, PR and release conventions: see `CONTRIBUTING.md`.
 
 ## Stack
 
-- Python >=3.13 (CI: 3.13, 3.14, 3.15), uv, ruff, pyright, pytest + pytest-asyncio (`asyncio_mode = "auto"`), just.
+- Python >=3.13 (CI: 3.13, 3.14, 3.15), uv, ruff, ty, pytest + pytest-asyncio (`asyncio_mode = "auto"`), just.
 - HTTP via `niquests` only; payloads are `TypedDict`s. No provider SDKs at runtime: the `llms` dependency group
   (openai, anthropic, google-genai, ...) is for tests, type cross-checks and drift checks only. Never add a runtime
   dependency.
@@ -26,7 +26,7 @@ Match CI, which is wider than the `just lint`/`just check` recipes:
 ```bash
 uv sync --all-extras --all-groups
 uv run ruff check . && uv run ruff format --check .   # also formats Python code blocks in docs/*.md
-uv run pyright                                        # includes tests/
+uv run ty check                                       # includes tests/
 uv run pytest                                         # e2e excluded by default
 ```
 

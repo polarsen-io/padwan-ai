@@ -28,5 +28,5 @@ can vary by account, region, and permissions.
 Do not remove deprecated models automatically. Leave deprecation handling for a
 separate human-reviewed migration.
 
-After editing a `Literal`, run `uv run pyright`, `uv run ruff check .`,
+After editing a `Literal`, run `uv run ty check`, `uv run ruff check .`,
 `uv run ruff format --check .`, and relevant tests.

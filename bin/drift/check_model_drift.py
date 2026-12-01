@@ -813,7 +813,7 @@ def _render(
             "- Confirm new model IDs are public/stable aliases, not dated snapshots.",
             "- Confirm each model belongs in this package's curated typing surface.",
             "- Update runtime prefixes if a new provider naming family appears.",
-            "- Run `uv run pyright`, `uv run ruff check .`, and relevant tests.",
+            "- Run `uv run ty check`, `uv run ruff check .`, and relevant tests.",
             "",
         ]
     )

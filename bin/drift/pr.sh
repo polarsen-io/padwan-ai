@@ -74,7 +74,7 @@ request_copilot() {
 - Never remove models listed under \"Tracked but absent\"; live API results may be account or region gated.
 - Keep deprecations report-only.
 - Update runtime provider prefixes if a newly accepted model family requires it.
-- Run \`uv run pyright\`, \`uv run ruff check .\`, \`uv run ruff format --check .\`, and relevant tests.
+- Run \`uv run ty check\`, \`uv run ruff check .\`, \`uv run ruff format --check .\`, and relevant tests.
 - Commit changes directly to this pull request branch. Do not open another pull request."
 
   # Copilot acts only on a request from a seat-holding user, so assign the agent and

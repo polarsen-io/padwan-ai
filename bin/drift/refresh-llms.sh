@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # DESCRIPTION: Bump every package in the [dependency-groups.llms] table to its
 # latest compatible version, regenerate the OpenAI and Mistral OpenAPI TypedDicts,
-# run pyright + ruff, and write a provider model drift report.
+# run ty + ruff, and write a provider model drift report.
 #
 # Designed to be runnable both locally (eyeball the diff before committing) and
 # from the weekly model-drift GitHub Action.
@@ -42,13 +42,13 @@ for p in "${pkgs[@]}"; do upgrade_args+=(--upgrade-package "$p"); done
 # Bump lockfile to latest within pyproject floors
 uv lock "${upgrade_args[@]}"
 
-# Install everything pyright/ruff/the gen scripts need
+# Install everything ty/ruff/the gen scripts need
 echo "==> Installing dependencies"
 uv sync --group llms --group dev --all-extras
 
 # Catch breaking SDK changes before generating anything
-echo "==> Running pyright"
-uv run pyright
+echo "==> Running ty"
+uv run ty check
 
 # Refresh OpenAPI-derived TypedDicts
 echo "==> Regenerating OpenAPI TypedDicts"
