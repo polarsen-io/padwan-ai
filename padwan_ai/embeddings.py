@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import operator
 import struct
-from typing import TYPE_CHECKING, Literal, overload
+from typing import TYPE_CHECKING, Literal, cast, overload
 
 if TYPE_CHECKING:
     from .gemini.models import EmbedContentsResponse
@@ -46,5 +46,10 @@ def vectors(
     """
     # The overloads tie payload type to provider; no runtime re-validation.
     if provider == "gemini":
-        return [item["values"] for item in resp["embeddings"]]  # pyright: ignore[reportGeneralTypeIssues]
-    return [_floats(item["embedding"]) for item in sorted(resp["data"], key=_INDEX)]  # pyright: ignore[reportGeneralTypeIssues]
+        return [
+            item["values"] for item in cast("EmbedContentsResponse", resp)["embeddings"]
+        ]
+    return [
+        _floats(item["embedding"])
+        for item in sorted(cast("CreateEmbeddingResponse", resp)["data"], key=_INDEX)
+    ]

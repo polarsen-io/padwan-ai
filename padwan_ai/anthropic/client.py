@@ -27,7 +27,6 @@ from .models import (
     AnthropicMessage,
     MessagesBody,
     MessagesResponse,
-    StopReason,
 )
 from .tools import AnthropicToolMixin
 
@@ -225,7 +224,7 @@ class AnthropicClient(LLMClientBase[Retry], AnthropicToolMixin):
                 continue
             converted.append(
                 {
-                    "role": cast(Literal["user", "assistant", "system"], role),
+                    "role": role,
                     "content": cast(str, msg["content"]),
                 }
             )
@@ -262,7 +261,7 @@ class AnthropicClient(LLMClientBase[Retry], AnthropicToolMixin):
                 text = block.get("text")
 
         tool_calls = self._extract_anthropic_tool_calls(blocks)
-        raw_reason = cast("StopReason | None", data.get("stop_reason"))
+        raw_reason = data.get("stop_reason")
         if tool_calls:
             finish_reason: FinishReason = "tool_calls"
         else:

@@ -152,7 +152,7 @@ class ElevenLabsRealtimeTTSClient(
         return payload
 
     @asynccontextmanager
-    async def _connect(self) -> AsyncIterator["ElevenLabsTTSConnection"]:
+    async def _connect(self) -> AsyncGenerator["ElevenLabsTTSConnection"]:
         url = f"{self.base_url}text-to-speech/{self.voice_id}/stream-input"
         conn = ElevenLabsTTSConnection(await self._open_ws(url, self.connect_params()))
         try:
@@ -254,7 +254,7 @@ class ElevenLabsRealtimeSTTClient(
         return params
 
     @asynccontextmanager
-    async def _connect(self) -> AsyncIterator["ElevenLabsSTTConnection"]:
+    async def _connect(self) -> AsyncGenerator["ElevenLabsSTTConnection"]:
         ext = await self._open_ws(
             f"{self.base_url}speech-to-text/realtime", self.connect_params()
         )

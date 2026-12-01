@@ -37,10 +37,7 @@ class ElideToolResults:
     async def compact(self, messages: Sequence[ChatMessage]) -> list[ChatMessage]:
         out: list[ChatMessage] = []
         for msg in messages:
-            if (
-                msg["role"] == "tool"
-                and (result := cast(ToolResultMessage, msg))["name"] not in self.keep
-            ):
+            if msg["role"] == "tool" and (result := msg)["name"] not in self.keep:
                 stub = f"{_STUB_PREFIX}{len(result['content'])} chars of {result['name']} result]"
                 # a later compaction gets earlier stubs back; keep their original size
                 if len(result["content"]) > len(stub) and not result[
@@ -62,7 +59,7 @@ def _check_pairs(messages: Sequence[ChatMessage]) -> None:
     results: set[str] = set()
     for msg in messages:
         if msg["role"] == "tool":
-            call_id = cast(ToolResultMessage, msg)["tool_call_id"]
+            call_id = msg["tool_call_id"]
             if call_id not in calls:
                 raise CompactionError(f"tool result {call_id!r} has no earlier call")
             results.add(call_id)

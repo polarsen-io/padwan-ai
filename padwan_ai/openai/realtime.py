@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import enum
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast, get_args
@@ -99,7 +99,7 @@ class OpenAIRealtimeClient(_OpenAIAuth, RealtimeClientBase["RealtimeConnection"]
         session.headers["Authorization"] = f"Bearer {self._api_key}"
 
     @asynccontextmanager
-    async def _connect(self) -> AsyncIterator[RealtimeConnection]:
+    async def _connect(self) -> AsyncGenerator[RealtimeConnection]:
         resp = await self.session.get(
             self.base_url,
             params={"model": self.model},
@@ -160,8 +160,9 @@ class RealtimeConnection(WsConnection):
             # The SDK pins 24 kHz; Grok speaks the same wire at other rates.
             "rate": cast("Literal[24000]", self.sample_rate),
         }
+        detection: RealtimeAudioInputTurnDetectionParam | None
         if isinstance(turn_detection, str):
-            detection: RealtimeAudioInputTurnDetectionParam | None = None
+            detection = None
         elif turn_detection:
             # Caller-supplied mapping, sent verbatim.
             detection = cast(

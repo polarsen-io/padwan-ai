@@ -7,6 +7,7 @@ import pytest
 from padwan_ai.audio import supports_audio
 from padwan_ai.content import (
     ContentImagePart,
+    ContentPart,
     audio_part,
     content_parts,
     image_part,
@@ -139,7 +140,7 @@ def test_content_parts_inference(tmp_path):
 
 def test_add_user_message_accepts_content_parts():
     state = ConversationState()
-    parts = [
+    parts: list[ContentPart] = [
         text_part("look"),
         {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
     ]
@@ -185,7 +186,7 @@ def test_content_to_gemini_parts_text():
 
 
 def test_content_to_gemini_parts_multimodal():
-    content = [
+    content: list[ContentPart] = [
         text_part("what is this?"),
         {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}},
         {"type": "input_audio", "input_audio": {"data": "UklGRg==", "format": "wav"}},

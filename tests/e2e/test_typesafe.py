@@ -7,6 +7,7 @@ from padwan_ai.typesafe import (
     ChoiceAnswer,
     JSONContent,
     NoulAnswer,
+    Question,
     ScoreAnswer,
     SystemOneResponse,
 )
@@ -16,7 +17,7 @@ from .conftest import _skip_no_key
 pytestmark = [pytest.mark.e2e, _skip_no_key("TYPESAFE_API_KEY")]
 
 
-QUESTIONS = {
+QUESTIONS: dict[str, Question] = {
     "billing": {"type": "noul", "instructions": "Is this about billing?"},
     "tone": {
         "type": "choice",

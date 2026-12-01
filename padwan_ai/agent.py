@@ -66,7 +66,7 @@ type OnTool = Callable[[ToolCallContext], AbstractContextManager[None]]
 class ChatClient(Protocol):
     """What `AgentSession` needs of a client: an async context manager that streams chat."""
 
-    async def __aenter__(self) -> Self: ...
+    async def __aenter__(self) -> "ChatClient": ...
 
     async def __aexit__(
         self,
@@ -232,12 +232,10 @@ def _loaded_names(messages: Sequence[ChatMessage]) -> list[str]:
     """Tools loaded by `load_tools` results so far, in load order; attempted calls do not count."""
     loaded: list[str] = []
     for msg in messages:
-        if msg["role"] != "tool" or cast(ToolResultMessage, msg)["name"] != LOAD_TOOLS:
+        if msg["role"] != "tool" or msg["name"] != LOAD_TOOLS:
             continue
         try:
-            names = _json_loads(cast(ToolResultMessage, msg)["content"]).get(
-                "loaded", []
-            )
+            names = _json_loads(msg["content"]).get("loaded", [])
         except (ValueError, AttributeError):
             continue
         loaded.extend(n for n in names if isinstance(n, str) and n not in loaded)

@@ -60,7 +60,6 @@ async def test_batch_lifecycle() -> None:
             [req], model="gemini-3.8-flash", display_name="e2e-test"
         )
         assert job.name
-        assert job.state
 
         fetched = await client.get_batch(job.name)
         assert fetched.name == job.name

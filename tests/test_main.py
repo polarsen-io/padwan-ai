@@ -6,7 +6,7 @@ import pytest
 from padwan_ai.__main__ import _run, main
 
 
-def _close_coroutine(coro: Coroutine) -> None:  # type: ignore[type-arg]
+def _close_coroutine(coro: Coroutine) -> None:
     """Close a coroutine to avoid 'was never awaited' warnings."""
     coro.close()
 

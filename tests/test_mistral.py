@@ -1,12 +1,13 @@
 import pytest
 
+from padwan_ai.conversation import ChatMessage
 from padwan_ai.errors import LLMError
 from padwan_ai.mistral.client import MistralClient
 
 
 def test_prepare_messages_converts_audio_parts():
     client = MistralClient(api_key="k")
-    messages = [
+    messages: list[ChatMessage] = [
         {"role": "system", "content": "be brief"},
         {
             "role": "user",

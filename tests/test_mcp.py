@@ -3,6 +3,7 @@ import json
 import sys
 from contextlib import nullcontext
 from http import HTTPStatus
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -15,6 +16,7 @@ from padwan_ai.mcp import (
     ProgressEvent,
     _build_tools,
     _normalize_call_result,
+    _RpcMethod,
     _sanitize_prefix,
     _to_sse_url,
 )
@@ -531,7 +533,7 @@ class TestMcpStreamable:
         client._http = mock_http
         async with client:
             with pytest.raises(RuntimeError, match=expected_match):
-                await client._rpc("bad/method")  # type: ignore[arg-type]
+                await client._rpc(cast("_RpcMethod", "bad/method"))
 
     async def test_404_reinitializes(self, mock_http):
         """On 404 with active session, re-initializes and retries."""
@@ -1127,7 +1129,7 @@ class TestMcpStdio:
         async def fake_send(msg):
             sent.append(dict(msg))
 
-        client._send = fake_send  # type: ignore[method-assign]
+        client._send = fake_send
         task = asyncio.create_task(client._rpc("tools/call", {"name": "x"}))
         await asyncio.sleep(0)
         task.cancel()

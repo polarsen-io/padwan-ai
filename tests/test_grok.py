@@ -1,5 +1,3 @@
-# xai-sdk is absent on 3.15 (grpcio), leaving these imports unresolved there
-# pyright: reportMissingImports=false, reportMissingModuleSource=false
 from typing import Any, cast, get_type_hints
 from unittest.mock import AsyncMock, MagicMock
 

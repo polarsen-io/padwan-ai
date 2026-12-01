@@ -118,7 +118,9 @@ def _user_blocks_to_messages(
             content: Any = parts[0]["text"]
         else:
             content = list(parts)
-        messages.append({"role": "user", "content": content})
+        messages.append(
+            cast("OpenAIRequestMessage", {"role": "user", "content": content})
+        )
         parts.clear()
 
     for block in blocks:

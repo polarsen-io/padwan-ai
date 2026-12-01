@@ -13,6 +13,7 @@ from urllib3.util.retry import Retry
 from padwan_ai import TYPESAFE_MODELS, TypeSafeClient
 from padwan_ai._base import RETRY_AFTER_MAX
 from padwan_ai.errors import LLMError, TooManyRequestsError
+from padwan_ai.typesafe import Question
 from padwan_ai.typesafe.client import _check_resp
 
 RESPONSE = {
@@ -36,7 +37,7 @@ RESPONSE = {
     "usage": {"input_tokens": 120, "output_tokens": 12},
 }
 
-QUESTIONS = {
+QUESTIONS: dict[str, Question] = {
     "billing": {"type": "noul", "instructions": "Is this about billing?"},
     "tone": {
         "type": "choice",

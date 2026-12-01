@@ -5,7 +5,7 @@ import pytest
 
 from padwan_ai.conversation import AssistantToolMessage, Message, ToolResultMessage
 from padwan_ai.gemini.client import GeminiChatStream, GeminiClient
-from padwan_ai.gemini.models import FunctionResponsePart
+from padwan_ai.gemini.models import FunctionCallPart, FunctionResponsePart
 from padwan_ai.gemini.tools import GeminiToolMixin
 from padwan_ai.models import (
     ChatResponse,
@@ -441,17 +441,17 @@ class TestGeminiBuildBodyToolMessages:
         # Assistant tool call → model with functionCall part
         model_msg = body["contents"][1]
         assert model_msg["role"] == "model"
-        assert "functionCall" in model_msg["parts"][0]
-        assert model_msg["parts"][0]["functionCall"]["name"] == "get_weather"
+        call_part = cast(FunctionCallPart, model_msg["parts"][0])
+        assert "functionCall" in call_part
+        assert call_part["functionCall"]["name"] == "get_weather"
 
         # Tool result → user with functionResponse part
         tool_resp = body["contents"][2]
         assert tool_resp["role"] == "user"
-        assert "functionResponse" in tool_resp["parts"][0]
-        assert tool_resp["parts"][0]["functionResponse"]["name"] == "get_weather"
-        assert tool_resp["parts"][0]["functionResponse"]["response"] == {
-            "temperature": 20
-        }
+        resp_part = cast(FunctionResponsePart, tool_resp["parts"][0])
+        assert "functionResponse" in resp_part
+        assert resp_part["functionResponse"]["name"] == "get_weather"
+        assert resp_part["functionResponse"]["response"] == {"temperature": 20}
 
     def test_assistant_tool_message_with_text(self):
         messages: list = [

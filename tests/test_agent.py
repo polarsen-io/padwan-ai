@@ -4,7 +4,7 @@ import logging
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import pytest
 
@@ -29,6 +29,9 @@ from padwan_ai import (
 from padwan_ai.agent import ToolErrorHandler, _extract_text
 from padwan_ai.conversation import ToolResultMessage
 from padwan_ai.testing import ScriptedClient, Step
+
+if TYPE_CHECKING:
+    from padwan_ai.agent import Answer
 
 # Fakes
 
@@ -171,7 +174,7 @@ async def test_tool_call_round_trip() -> None:
     second_messages = client.calls[1][0]
     tool_msgs = [m for m in second_messages if m.get("role") == "tool"]
     assert len(tool_msgs) == 1
-    assert tool_msgs[0]["content"] == "Sunny in Paris"  # type: ignore[typeddict-item]
+    assert tool_msgs[0]["content"] == "Sunny in Paris"
 
 
 # Error / unknown tool handling
@@ -240,7 +243,7 @@ async def test_tool_failure_modes(
 
     second_messages = client.calls[1][0]
     tool_msg = next(m for m in second_messages if m.get("role") == "tool")
-    content = cast(str, tool_msg["content"])  # type: ignore[typeddict-item]
+    content = cast(str, tool_msg["content"])
 
     if scenario == "unknown":
         assert json.loads(content) == {"error": "Unknown tool: missing"}
@@ -320,16 +323,22 @@ async def test_tool_result_context_truncation(
     await session.send("go")
 
     # Stored history always keeps the full result
-    stored = next(m for m in session.messages if m.get("role") == "tool")
-    assert len(stored["content"]) == 50_000  # type: ignore[typeddict-item]
+    stored = cast(
+        ToolResultMessage,
+        next(m for m in session.messages if m.get("role") == "tool"),
+    )
+    assert len(stored["content"]) == 50_000
 
     second_messages = client.calls[1][0]
-    sent = next(m for m in second_messages if m.get("role") == "tool")
+    sent = cast(
+        ToolResultMessage,
+        next(m for m in second_messages if m.get("role") == "tool"),
+    )
     if expected_truncated:
-        assert len(sent["content"]) <= 200  # type: ignore[typeddict-item]
-        assert sent["content"].endswith("[truncated]")  # type: ignore[typeddict-item]
+        assert len(sent["content"]) <= 200
+        assert sent["content"].endswith("[truncated]")
     else:
-        assert len(sent["content"]) == 50_000  # type: ignore[typeddict-item]
+        assert len(sent["content"]) == 50_000
 
 
 # Hooks
@@ -404,8 +413,11 @@ async def test_approve_tool_denied_skips_handler(hook: Any) -> None:
     await session.send("go")
     assert invoked is False
     second_messages = client.calls[1][0]
-    tool_msg = next(m for m in second_messages if m.get("role") == "tool")
-    content = json.loads(tool_msg["content"])  # type: ignore[typeddict-item]
+    tool_msg = cast(
+        ToolResultMessage,
+        next(m for m in second_messages if m.get("role") == "tool"),
+    )
+    content = json.loads(tool_msg["content"])
     assert "denied" in content["error"]
 
 
@@ -449,7 +461,7 @@ async def test_execution_policy_controls_concurrency(
             FakeChatStream(chunks=["done"]),
         ],
         mcp_tools=[tool],
-        execution=execution,  # type: ignore[arg-type]
+        execution=execution,
     )
     await session.send("go")
     assert state["max"] == expected_max_concurrent
@@ -1004,7 +1016,7 @@ async def test_on_mcp_connect_ping_failure_unwinds() -> None:
 
 
 @pytest.fixture(params=["msgspec", "pydantic"])
-def verdict(request: pytest.FixtureRequest) -> type:
+def verdict(request: pytest.FixtureRequest) -> "type[Answer]":
     """The answer class, once per validator backend."""
     if request.param == "msgspec":
         import msgspec
@@ -1039,7 +1051,7 @@ def _submit(args: dict[str, Any], call_id: str = "call_s") -> ToolCall:
     return make_tool_call("submit", args, call_id=call_id)
 
 
-async def test_run_ends_on_a_valid_submit(verdict: type) -> None:
+async def test_run_ends_on_a_valid_submit(verdict: "type[Answer]") -> None:
     session, client = make_session(
         [
             FakeChatStream(
@@ -1065,7 +1077,7 @@ async def test_run_ends_on_a_valid_submit(verdict: type) -> None:
     assert session.messages[-1]["role"] == "tool"
 
 
-async def test_an_invalid_submit_is_repaired_once(verdict: type) -> None:
+async def test_an_invalid_submit_is_repaired_once(verdict: "type[Answer]") -> None:
     session, client = make_session(
         [
             FakeChatStream(chunks=[], tool_calls=[_submit({"article_id": "nope"})]),
@@ -1078,7 +1090,7 @@ async def test_an_invalid_submit_is_repaired_once(verdict: type) -> None:
     async with session:
         assert await session.run("go") == verdict(decision="review")
     tool_msg = next(m for m in client.calls[1][0] if m.get("role") == "tool")
-    content = json.loads(cast(str, tool_msg["content"]))  # type: ignore[typeddict-item]
+    content = json.loads(cast(str, tool_msg["content"]))
     assert "call submit again" in content["error"]
     assert "article_id" in content["details"]
 
@@ -1092,7 +1104,7 @@ async def test_an_invalid_submit_is_repaired_once(verdict: type) -> None:
     ],
 )
 async def test_too_many_invalid_submits_fail_the_run(
-    verdict: type, max_repairs: int, invalid_rounds: int
+    verdict: "type[Answer]", max_repairs: int, invalid_rounds: int
 ) -> None:
     responses = [
         FakeChatStream(chunks=[], tool_calls=[_submit({}, f"c{i}")])
@@ -1135,7 +1147,7 @@ async def test_too_many_invalid_submits_fail_the_run(
     ],
 )
 async def test_a_run_without_submit_fails(
-    verdict: type,
+    verdict: "type[Answer]",
     responses: list[FakeChatStream],
     reason: OutputFailure,
     match: str,
@@ -1152,7 +1164,7 @@ async def test_a_run_without_submit_fails(
     assert session.stop_reason is None
 
 
-async def test_the_output_tool_can_be_renamed(verdict: type) -> None:
+async def test_the_output_tool_can_be_renamed(verdict: "type[Answer]") -> None:
     session, client = make_session(
         [
             FakeChatStream(
@@ -1166,7 +1178,7 @@ async def test_the_output_tool_can_be_renamed(verdict: type) -> None:
     assert [t["name"] for t in client.calls[0][1]] == ["answer"]
 
 
-async def test_a_second_run_starts_from_a_clean_slate(verdict: type) -> None:
+async def test_a_second_run_starts_from_a_clean_slate(verdict: "type[Answer]") -> None:
     session, client = make_session(
         [
             FakeChatStream(chunks=[], tool_calls=[_submit({"decision": "a"})]),
@@ -1207,7 +1219,7 @@ async def test_a_second_run_starts_from_a_clean_slate(verdict: type) -> None:
     ],
 )
 async def test_the_first_settled_submit_wins_within_a_round(
-    verdict: type, execution: str, calls: list[dict[str, Any]], expect: str
+    verdict: "type[Answer]", execution: str, calls: list[dict[str, Any]], expect: str
 ) -> None:
     tool_calls = [_submit(args, f"c{i}") for i, args in enumerate(calls)]
     session, _ = make_session(
@@ -1222,10 +1234,12 @@ async def test_the_first_settled_submit_wins_within_a_round(
         else:
             assert await session.run("go") == verdict(decision=expect)
     ignored = [m for m in session.messages if m.get("role") == "tool"][-1]
-    assert "already settled" in cast(str, ignored["content"])  # type: ignore[typeddict-item]
+    assert "already settled" in cast(str, ignored["content"])
 
 
-async def test_a_submit_with_broken_json_is_a_repair_attempt(verdict: type) -> None:
+async def test_a_submit_with_broken_json_is_a_repair_attempt(
+    verdict: "type[Answer]",
+) -> None:
     broken = ToolCall(
         id="c1",
         type="function",
@@ -1241,7 +1255,7 @@ async def test_a_submit_with_broken_json_is_a_repair_attempt(verdict: type) -> N
     async with session:
         assert await session.run("go") == verdict(decision="ok")
     tool_msg = next(m for m in client.calls[1][0] if m.get("role") == "tool")
-    content = json.loads(cast(str, tool_msg["content"]))  # type: ignore[typeddict-item]
+    content = json.loads(cast(str, tool_msg["content"]))
     assert "not valid JSON" in content["details"]
 
 
@@ -1266,10 +1280,10 @@ async def test_broken_json_is_an_error_for_any_tool() -> None:
     assert await session.send("go") == "done"
     assert seen == []  # the handler never ran on guessed arguments
     tool_msg = next(m for m in client.calls[1][0] if m.get("role") == "tool")
-    assert "not valid JSON" in cast(str, tool_msg["content"])  # type: ignore[typeddict-item]
+    assert "not valid JSON" in cast(str, tool_msg["content"])
 
 
-def test_invalid_max_repairs_rejected(verdict: type) -> None:
+def test_invalid_max_repairs_rejected(verdict: "type[Answer]") -> None:
     with pytest.raises(ValueError, match="max_repairs"):
         AgentOutput(verdict, max_repairs=-1)
 
@@ -1280,7 +1294,9 @@ def test_run_without_output_is_a_programming_error() -> None:
         asyncio.run(session.run("go"))
 
 
-def test_a_user_tool_named_like_the_output_tool_is_refused(verdict: type) -> None:
+def test_a_user_tool_named_like_the_output_tool_is_refused(
+    verdict: "type[Answer]",
+) -> None:
     clash = McpTool(name="submit", description="", input_schema={}, handler=_search)
     session, _ = make_session(
         [FakeChatStream(chunks=[], tool_calls=[_submit({"decision": "x"})])],
@@ -1291,7 +1307,7 @@ def test_a_user_tool_named_like_the_output_tool_is_refused(verdict: type) -> Non
         asyncio.run(session.run("go"))
 
 
-async def test_load_builds_a_typed_session(verdict: type) -> None:
+async def test_load_builds_a_typed_session(verdict: "type[Answer]") -> None:
     client = FakeClient(
         [FakeChatStream(chunks=[], tool_calls=[_submit({"decision": "match"})])]
     )
@@ -1498,7 +1514,7 @@ def test_deferred_reserves_the_load_tools_name() -> None:
         asyncio.run(session.send("go"))
 
 
-async def test_deferred_keeps_the_output_tool(verdict: type) -> None:
+async def test_deferred_keeps_the_output_tool(verdict: "type[Answer]") -> None:
     client = ScriptedClient([Step(tool_calls=[("submit", {"decision": "ship"})])])
     session = AgentSession(
         client=client,
@@ -1527,9 +1543,7 @@ def _big_tool(name: str = "read_file") -> McpTool:
 def _seen_results(messages: Sequence[ChatMessage]) -> list[str]:
     """Each tool result sent, as "full", "stub" (of the original result) or its raw content."""
     names = {_BIG: "full", f"[elided: {len(_BIG)} chars of read_file result]": "stub"}
-    contents = [
-        cast(ToolResultMessage, m)["content"] for m in messages if m["role"] == "tool"
-    ]
+    contents = [m["content"] for m in messages if m["role"] == "tool"]
     return [names.get(c, c) for c in contents]
 
 

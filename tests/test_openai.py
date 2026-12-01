@@ -8,7 +8,7 @@ import pytest
 from niquests.exceptions import HTTPError
 
 from padwan_ai.errors import LLMError, QuotaExceededError, TooManyRequestsError
-from padwan_ai.openai.batch import BatchJob, BatchResult
+from padwan_ai.openai.batch import BatchJob, BatchResult, BatchStatus
 from padwan_ai.openai.client import (
     OPENAI_MODELS,
     OpenAIChatStream,
@@ -692,10 +692,10 @@ class TestBatchJobProperties:
             pytest.param("cancelling", False, id="cancelling"),
         ],
     )
-    def test_is_terminal(self, status: str, expected: bool):
+    def test_is_terminal(self, status: BatchStatus, expected: bool):
         job = BatchJob(
             id="batch_123",
-            status=status,  # pyright: ignore[reportArgumentType]
+            status=status,
             endpoint="/v1/chat/completions",
             input_file_id="file-abc",
         )
@@ -709,10 +709,10 @@ class TestBatchJobProperties:
             pytest.param("in_progress", False, id="in_progress"),
         ],
     )
-    def test_succeeded(self, status: str, expected: bool):
+    def test_succeeded(self, status: BatchStatus, expected: bool):
         job = BatchJob(
             id="batch_123",
-            status=status,  # pyright: ignore[reportArgumentType]
+            status=status,
             endpoint="/v1/chat/completions",
             input_file_id="file-abc",
         )
