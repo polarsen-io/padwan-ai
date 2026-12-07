@@ -47,7 +47,7 @@ module-name = "padwan_ai"
 
 [dependency-groups]
 dev = [
-    "msgspec>=0.22.0",
+    "msgspec>=0.23.0",
     "opentelemetry-exporter-otlp-proto-http>=1.45.2",
     "opentelemetry-sdk>=1.45.2",
     "prek>=0.6.0",
