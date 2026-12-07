@@ -145,9 +145,13 @@ The key thing to notice: the background `_listen` task is **spawned during `__ae
 
 If a request gets HTTP 404 with an active session (the server forgot it), the client re-initializes once and retries the request. On `__aexit__`, the client sends `DELETE` to end the session server-side.
 
+### Protocol version
+
+The client offers `2025-11-25` in `initialize`, then sends the version the server answers with in the `MCP-Protocol-Version` header of every later request. A server answering with another version gets a warning in the logs, not an error.
+
 ### Token refresh on 401
 
-Set `on_auth` to recover from expired bearer tokens. This applies to request/response RPCs only (`initialize`, `tools/list`, `tools/call`, `ping`) — when one returns HTTP 401, the client invokes the callback (sync or async), stores the returned token, and retries the request exactly once. The `notifications/initialized` POST, `cancel()`, and the background listener's GET don't call `on_auth`; a 401 on the listener GET instead burns one of its reconnect attempts.
+Set `on_auth` to recover from expired bearer tokens. This applies to request/response RPCs only (`initialize`, `tools/list`, `tools/call`, `ping`) — when one returns HTTP 401, the client invokes the callback (sync or async), stores the returned token, and retries the request exactly once. The `notifications/initialized` POST, `cancel()`, and the background listener's GET don't call `on_auth`: a 401 on either notification raises, and on the listener GET it burns one of its reconnect attempts.
 
 ```python
 async def refresh(transport: McpStreamable) -> str:

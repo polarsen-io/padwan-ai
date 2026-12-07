@@ -44,6 +44,8 @@ type OnAuth = Callable[["McpStreamable"], str | Awaitable[str]]
 
 _JSONRPC = "2.0"
 _PROTOCOL_VERSION = "2025-11-25"
+# spec: every client POST, notifications included, accepts both reply formats
+_ACCEPT_POST = "application/json, text/event-stream"
 _MAX_LISTEN_RETRIES = 5
 _DEFAULT_RETRY_MS = 3_000
 # no read timeout: the notification stream idles by design
@@ -216,13 +218,12 @@ def _mcp_headers(
     accept: str = "application/json",
     session_id: str | None = None,
     token: str | None = None,
+    protocol_version: str | None = None,
 ) -> dict[str, str]:
-    """Build MCP HTTP headers with optional session ID and bearer token."""
-    h = {
-        "Content-Type": "application/json",
-        "Accept": accept,
-        "MCP-Protocol-Version": _PROTOCOL_VERSION,
-    }
+    """Build MCP HTTP headers with optional session ID, bearer token and protocol version."""
+    h = {"Content-Type": "application/json", "Accept": accept}
+    if protocol_version:
+        h["MCP-Protocol-Version"] = protocol_version
     if session_id:
         h["MCP-Session-Id"] = session_id
     if token:
@@ -322,6 +323,7 @@ class McpStreamable:
         init=False, default_factory=niquests.AsyncSession
     )
     _session_id: str | None = field(init=False, default=None)
+    _protocol_version: str | None = field(init=False, default=None)
     _bg_task: asyncio.Task[None] | None = field(init=False, default=None)
     _last_event_id: str | None = field(init=False, default=None)
     _retry_ms: int = field(init=False, default=_DEFAULT_RETRY_MS)
@@ -395,6 +397,7 @@ class McpStreamable:
             # brand-new transport on the next entry.
             self._bg_task = None
             self._session_id = None
+            self._protocol_version = None
             self._last_event_id = None
             self._retry_ms = _DEFAULT_RETRY_MS
             self._http = niquests.AsyncSession()
@@ -404,7 +407,20 @@ class McpStreamable:
         return self._tools
 
     def _headers(self, accept: str = "application/json") -> dict[str, str]:
-        return _mcp_headers(accept, self._session_id, self.token)
+        return _mcp_headers(
+            accept, self._session_id, self.token, self._protocol_version
+        )
+
+    async def _post(
+        self, payload: _JsonRpcNotification | _JsonRpcRequest
+    ) -> niquests.AsyncResponse:
+        # stream=True: an AsyncResponse, so a JSON body is awaitable like an SSE one
+        return await self._http.post(
+            self._sse_url,
+            json=payload,
+            headers=self._headers(accept=_ACCEPT_POST),
+            stream=True,
+        )
 
     def _dispatch_progress(self, params: ProgressEvent) -> None:
         if self.on_progress is not None:
@@ -429,33 +445,32 @@ class McpStreamable:
         if params is not None:
             payload["params"] = params
         async with _cancel_on_abort(self.cancel, req_id, method):
-            r = await self._http.post(
-                self._sse_url,
-                json=payload,
-                headers=self._headers(accept="application/json, text/event-stream"),
-            )
-        if r.status_code == HTTPStatus.UNAUTHORIZED:
-            if self.on_auth is not None and _reauth:
-                token = self.on_auth(self)
-                if inspect.isawaitable(token):
-                    token = await token
-                self.token = token
-                return await self._rpc(method, params, _reinit=_reinit, _reauth=False)
-            raise RuntimeError("MCP server requires authorization (HTTP 401)")
-        # Server lost track of session
-        if r.status_code == HTTPStatus.NOT_FOUND and self._session_id and _reinit:
-            self._session_id = None
-            await self._initialize()
-            return await self._rpc(method, params, _reinit=False)
-        r.raise_for_status()
-        if sid := r.headers.get("MCP-Session-Id"):
-            self._session_id = sid
-        ct = r.headers.get("content-type", "")
-        async with _cancel_on_abort(self.cancel, req_id, method):
-            if "text/event-stream" in ct:
-                async with r:
+            r = await self._post(payload)
+        async with r:
+            if r.status_code == HTTPStatus.UNAUTHORIZED:
+                if self.on_auth is not None and _reauth:
+                    token = self.on_auth(self)
+                    if inspect.isawaitable(token):
+                        token = await token
+                    self.token = token
+                    return await self._rpc(
+                        method, params, _reinit=_reinit, _reauth=False
+                    )
+                raise RuntimeError("MCP server requires authorization (HTTP 401)")
+            # Server lost track of session
+            if r.status_code == HTTPStatus.NOT_FOUND and self._session_id and _reinit:
+                self._session_id = None
+                self._protocol_version = None
+                await self._initialize()
+                return await self._rpc(method, params, _reinit=False)
+            r.raise_for_status()
+            if sid := r.headers.get("MCP-Session-Id"):
+                self._session_id = sid
+            ct = r.headers.get("content-type", "")
+            async with _cancel_on_abort(self.cancel, req_id, method):
+                if "text/event-stream" in ct:
                     return await self._read_sse_response(r)
-            data: dict[str, Any] = await r.json()
+                data: dict[str, Any] = await r.json()
         _check_rpc_error(data)
         return data.get("result")
 
@@ -584,13 +599,10 @@ class McpStreamable:
             _reinit=False,
         )
         _check_protocol_version(result)
-        await self._http.post(
-            self._sse_url,
-            json=_JsonRpcNotification(
-                jsonrpc=_JSONRPC, method=_Notification.INITIALIZED
-            ),
-            headers=self._headers(),
+        self._protocol_version = (result or {}).get(
+            "protocolVersion", _PROTOCOL_VERSION
         )
+        await self._notify(_Notification.INITIALIZED)
 
     async def _refresh_tools(self) -> None:
         # Mutate the list in place so external references (e.g. AgentSession
@@ -616,15 +628,17 @@ class McpStreamable:
         params: dict[str, Any] = {"requestId": request_id}
         if reason is not None:
             params["reason"] = reason
-        await self._http.post(
-            self._sse_url,
-            json=_JsonRpcNotification(
-                jsonrpc=_JSONRPC,
-                method=_Notification.CANCELLED,
-                params=params,
-            ),
-            headers=self._headers(),
-        )
+        await self._notify(_Notification.CANCELLED, params)
+
+    async def _notify(
+        self, method: str, params: Mapping[str, Any] | None = None
+    ) -> None:
+        payload: _JsonRpcNotification = {"jsonrpc": _JSONRPC, "method": method}
+        if params is not None:
+            payload["params"] = params
+        r = await self._post(payload)
+        async with r:
+            r.raise_for_status()
 
 
 # McpStdio — stdio transport
