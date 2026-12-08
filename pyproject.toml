@@ -40,6 +40,9 @@ padwan-ai = "padwan_ai.__main__:main"
 requires = ["uv_build>=0.13.9,<0.13.10"]
 build-backend = "uv_build"
 
+[tool.uv]
+exclude-newer = "3 days"  # matches Renovate minimumReleaseAge
+
 [tool.uv.build-backend]
 module-root = ""
 module-name = "padwan_ai"
