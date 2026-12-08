@@ -42,6 +42,7 @@ GeminiLiveModel = Literal[
     "gemini-3.5-transcribe-live",
     "gemini-3.8-live",
     "gemini-3.8-live-extended-thinking",
+    "gemini-4-live",
 ]
 
 # The Live API is asymmetric: mono little-endian PCM16 at 16 kHz in, 24 kHz out.
