@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796720381378,
+  "lastUpdate": 1796721301816,
   "repoUrl": "https://github.com/polarsen-io/padwan-ai",
   "entries": {
     "Import Performance": [
@@ -8387,6 +8387,66 @@ window.BENCHMARK_DATA = {
             "name": "3.15 · padwan_ai.otel",
             "value": 229.48,
             "range": "3.74",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "julien.brayere@obitrain.com",
+            "name": "Julien Brayere",
+            "username": "Andarius"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e3ffbb2022b67615cd48de8719bad7e871e3044a",
+          "message": "chore(deps): hold uv resolution back 3 days to match Renovate (#221)",
+          "timestamp": "2026-12-08T10:14:16+01:00",
+          "tree_id": "003009ed97b4a362d5b370b42979cc034d0228fc",
+          "url": "https://github.com/polarsen-io/padwan-ai/commit/e3ffbb2022b67615cd48de8719bad7e871e3044a"
+        },
+        "date": 1796721301060,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "3.13 · padwan_ai (facade)",
+            "value": 235.58,
+            "range": "2.86",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.openai",
+            "value": 237.05,
+            "range": "1.76",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.otel",
+            "value": 253.47,
+            "range": "5.35",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai (facade)",
+            "value": 52.74,
+            "range": "1.34",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.openai",
+            "value": 188.24,
+            "range": "3.29",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.otel",
+            "value": 231.1,
+            "range": "7.48",
             "unit": "ms"
           }
         ]
