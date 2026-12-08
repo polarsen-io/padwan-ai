@@ -1,24 +1,35 @@
 import asyncio
 import json
+import socket
 import sys
-from contextlib import nullcontext
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager, nullcontext
 from http import HTTPStatus
-from typing import cast
+from typing import cast, get_args, get_type_hints
 from unittest.mock import AsyncMock, MagicMock
 
+import mcp.types as mcp_types
 import pytest
+import uvicorn
 from mcp.server.mcpserver import MCPServer
+from mcp.types.version import LATEST_HANDSHAKE_VERSION
+from pydantic import BaseModel
 
 from padwan_ai.mcp import (
+    _PROTOCOL_VERSION,
     McpStdio,
     McpStreamable,
     McpTool,
     ProgressEvent,
     _build_tools,
+    _JsonRpcNotification,
+    _JsonRpcRequest,
     _normalize_call_result,
+    _Notification,
     _RpcMethod,
     _sanitize_prefix,
     _to_sse_url,
+    _ToolCallParams,
 )
 
 
@@ -41,6 +52,22 @@ def _make_server() -> MCPServer:
         return "ok"
 
     return server
+
+
+@asynccontextmanager
+async def _serve_http(json_response: bool) -> AsyncGenerator[str]:
+    """Serve `_make_server()` over streamable HTTP on a free port and yield its URL."""
+    app = _make_server().streamable_http_app(json_response=json_response)
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    sock = socket.create_server(("127.0.0.1", 0))
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+    while not server.started:
+        await asyncio.sleep(0.01)
+    try:
+        yield f"http://127.0.0.1:{sock.getsockname()[1]}/mcp"
+    finally:
+        server.should_exit = True
+        await task
 
 
 @pytest.fixture
@@ -324,6 +351,60 @@ def test_normalize_call_result(result, expected):
     assert _normalize_call_result(result) == expected
 
 
+@pytest.mark.parametrize(
+    "local_type, sdk_type",
+    [
+        pytest.param(
+            ProgressEvent, mcp_types.ProgressNotificationParams, id="ProgressEvent"
+        ),
+        pytest.param(
+            _ToolCallParams, mcp_types.CallToolRequestParams, id="ToolCallParams"
+        ),
+        pytest.param(
+            _JsonRpcNotification,
+            mcp_types.JSONRPCNotification,
+            id="JsonRpcNotification",
+        ),
+        pytest.param(_JsonRpcRequest, mcp_types.JSONRPCRequest, id="JsonRpcRequest"),
+    ],
+)
+def test_sdk_compat(local_type: type, sdk_type: type[BaseModel]):
+    """Every key of our wire TypedDicts is a field of the mcp SDK model."""
+    sdk_keys = {f.alias or name for name, f in sdk_type.model_fields.items()}
+    assert set(get_type_hints(local_type)) <= sdk_keys
+
+
+def _sdk_methods(union: object) -> set[str]:
+    return {
+        method
+        for model in get_args(union)
+        for method in get_args(model.model_fields["method"].annotation)
+    }
+
+
+@pytest.mark.parametrize(
+    "local, sdk",
+    [
+        pytest.param(
+            set(get_args(_RpcMethod.__value__)),
+            _sdk_methods(mcp_types.ClientRequest),
+            id="requests",
+        ),
+        pytest.param(
+            set(_Notification),
+            _sdk_methods(mcp_types.ClientNotification)
+            | _sdk_methods(mcp_types.ServerNotification),
+            id="notifications",
+        ),
+        pytest.param(
+            {_PROTOCOL_VERSION}, {LATEST_HANDSHAKE_VERSION}, id="protocol-version"
+        ),
+    ],
+)
+def test_literal_sdk_compat(local: set[str], sdk: set[str]):
+    assert local <= sdk
+
+
 # McpStreamable — helpers
 
 
@@ -451,6 +532,23 @@ class TestMcpStreamable:
     def _setup_post_responses(self, mock_http, *responses):
         mock_http.post = AsyncMock(side_effect=list(responses))
 
+    @pytest.mark.parametrize(
+        "json_response",
+        [
+            pytest.param(True, id="json"),
+            pytest.param(False, id="sse"),
+        ],
+    )
+    async def test_official_server(self, json_response: bool):
+        async with (
+            _serve_http(json_response) as url,
+            McpStreamable(url=url) as client,
+        ):
+            await client.ping()
+            add = next(t for t in client.tools if t.name == "add")
+            result = await add.handler({"a": 2, "b": 3})
+            assert result["structuredContent"] == {"result": 5}
+
     async def test_call_tool(self, mock_http):
         self._setup_post_responses(
             mock_http,
@@ -499,6 +597,34 @@ class TestMcpStreamable:
                 assert "MCP-Session-Id" not in headers
             else:
                 assert headers["MCP-Session-Id"] == expected_header_value
+
+    @pytest.mark.parametrize(
+        "server_version",
+        [
+            pytest.param("2025-11-25", id="same"),
+            pytest.param("2025-06-18", id="older"),
+        ],
+    )
+    async def test_protocol_version_header(self, mock_http, server_version):
+        init = _jsonrpc_result(
+            {**_INIT_RESULT["result"], "protocolVersion": server_version}
+        )
+        self._setup_post_responses(
+            mock_http,
+            _make_response(init),
+            _make_response({}),
+            _make_response(_TOOLS_RESULT),
+        )
+        client = McpStreamable(url="https://example.com/mcp")
+        client._http = mock_http
+        async with client:
+            pass
+        sent = [
+            c.kwargs["headers"].get("MCP-Protocol-Version")
+            for c in mock_http.post.call_args_list
+        ]
+        # none on initialize, then the version the server negotiated
+        assert sent == [None, server_version, server_version]
 
     @pytest.mark.parametrize(
         "error_resp, expected_match",
