@@ -290,6 +290,9 @@ class SpeechConfig(TypedDict):
     voiceConfig: NotRequired[VoiceConfig]
     multiSpeakerVoiceConfig: NotRequired[MultiSpeakerVoiceConfig]
     languageCode: NotRequired[str]
+    textNormalization: NotRequired[
+        Literal["TEXT_NORMALIZATION_UNSPECIFIED", "AUTO", "ENABLED", "DISABLED"]
+    ]
 
 
 class LiveGenerationConfig(TypedDict):
