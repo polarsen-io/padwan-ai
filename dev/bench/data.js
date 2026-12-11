@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796980408978,
+  "lastUpdate": 1796980415690,
   "repoUrl": "https://github.com/polarsen-io/padwan-ai",
   "entries": {
     "Import Performance": [
@@ -8627,6 +8627,66 @@ window.BENCHMARK_DATA = {
             "name": "3.15 · padwan_ai.otel",
             "value": 247.25,
             "range": "1.95",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "julien.brayere@obitrain.com",
+            "name": "Julien Brayere",
+            "username": "Andarius"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c61a6fee20105db3f572a1a4c6ebfe51ff2d7459",
+          "message": "fix: use meteorjson instead of orjson when available (#223)\n\n* fix: use meteorjson instead of orjson when available\n\norjson 3.10.6 through 3.13.0 has unpatched critical vulnerabilities; meteorjson\nis Trail of Bits' drop-in fork of orjson 3.13.0.\n\nhttps://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/\n\n* refactor: keep the _orjson alias for the temporary meteorjson fork",
+          "timestamp": "2026-12-11T10:12:51+01:00",
+          "tree_id": "c4bb9d52473b3793ddbb9743fb2772c48e94efe3",
+          "url": "https://github.com/polarsen-io/padwan-ai/commit/c61a6fee20105db3f572a1a4c6ebfe51ff2d7459"
+        },
+        "date": 1796980414805,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "3.13 · padwan_ai (facade)",
+            "value": 235.09,
+            "range": "6.98",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.openai",
+            "value": 228.46,
+            "range": "5.06",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.otel",
+            "value": 248.94,
+            "range": "6.57",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai (facade)",
+            "value": 53.59,
+            "range": "1.63",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.openai",
+            "value": 193.89,
+            "range": "6.22",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.otel",
+            "value": 233.55,
+            "range": "3.68",
             "unit": "ms"
           }
         ]
