@@ -4,12 +4,12 @@ if TYPE_CHECKING:
     from json import dumps, loads
 else:
     try:
-        import orjson as _orjson
+        import meteorjson
 
-        loads = _orjson.loads
+        loads = meteorjson.loads
 
         def dumps(obj: Any) -> str:
-            return _orjson.dumps(obj).decode()
+            return meteorjson.dumps(obj).decode()
     except ImportError:
         from json import dumps, loads
 
