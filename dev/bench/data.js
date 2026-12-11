@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796980415690,
+  "lastUpdate": 1796984917335,
   "repoUrl": "https://github.com/polarsen-io/padwan-ai",
   "entries": {
     "Import Performance": [
@@ -8687,6 +8687,66 @@ window.BENCHMARK_DATA = {
             "name": "3.15 · padwan_ai.otel",
             "value": 233.55,
             "range": "3.68",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "julien.brayere@obitrain.com",
+            "name": "Julien Brayere",
+            "username": "Andarius"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5fb8e0150b9d6dccdacf71d6dd333f76018fb2dc",
+          "message": "fix: route niquests JSON through padwan's backend instead of orjson (#224)\n\nniquests uses orjson for Response.json() and json= payloads whenever orjson is\ninstalled. Parse response bytes with _json.loads_body and give every managed\nsession json_encoder=_json.dumps_bytes; a caller's json_encoder still wins.\n\nAlso stop awaiting r.json() in McpStreamable._rpc: the response is not\nstreamed, so niquests returns a sync Response and a JSON reply raised TypeError.",
+          "timestamp": "2026-12-11T11:27:49+01:00",
+          "tree_id": "a3645b31dea05929f9a332f93272d52f7f3ea697",
+          "url": "https://github.com/polarsen-io/padwan-ai/commit/5fb8e0150b9d6dccdacf71d6dd333f76018fb2dc"
+        },
+        "date": 1796984916629,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "3.13 · padwan_ai (facade)",
+            "value": 229.05,
+            "range": "3.54",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.openai",
+            "value": 228.18,
+            "range": "3.23",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.otel",
+            "value": 251.19,
+            "range": "10.63",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai (facade)",
+            "value": 51.97,
+            "range": "4.23",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.openai",
+            "value": 189.14,
+            "range": "8.27",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.otel",
+            "value": 229.69,
+            "range": "9.53",
             "unit": "ms"
           }
         ]
