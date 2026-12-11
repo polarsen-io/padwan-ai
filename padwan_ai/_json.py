@@ -4,7 +4,7 @@ if TYPE_CHECKING:
     from json import dumps, loads
 else:
     try:
-        import orjson as _orjson
+        import meteorjson as _orjson
 
         loads = _orjson.loads
 
