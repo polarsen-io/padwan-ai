@@ -375,7 +375,7 @@ def _make_response(
     if session_id:
         headers["MCP-Session-Id"] = session_id
     resp.headers = headers
-    resp.json = AsyncMock(return_value=data)
+    resp.content = json.dumps(data).encode()
     resp.raise_for_status = MagicMock(return_value=resp)
     return resp
 

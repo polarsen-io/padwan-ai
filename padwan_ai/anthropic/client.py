@@ -13,6 +13,7 @@ import niquests
 from urllib3.util.retry import Retry
 
 from .._base import RETRY_AFTER_MAX, ChatStream, LLMClientBase, env_api_key
+from .._json import loads_body as _json_loads_body
 from ..conversation import AssistantToolMessage, ChatMessage, ToolResultMessage
 from ..errors import LLMError, Provider, TooManyRequestsError
 from ..models import (
@@ -95,7 +96,7 @@ def _check_resp_status(resp: niquests.Response) -> niquests.Response:
             retry_after = int(resp.headers.get("retry-after", "60"))
             raise TooManyRequestsError(retry_delay=retry_after, response=resp) from e
         try:
-            data = resp.json()
+            data = _json_loads_body(resp.content)
         except Exception:
             raise e
         message = (data or {}).get("error", {}).get("message", "")
@@ -109,7 +110,7 @@ def _check_resp[T](
     deserialized through `decoder` when provided (e.g. msgspec for typed validation)."""
     checked = _check_resp_status(resp)
     if decoder is None:
-        return checked.json()
+        return _json_loads_body(checked.content)
     if not (body := checked.content):
         raise LLMError("anthropic", "Empty response body")
     return decoder(body)

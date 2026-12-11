@@ -1,3 +1,4 @@
+import asyncio
 import json
 from contextlib import nullcontext
 from operator import attrgetter
@@ -27,7 +28,7 @@ def test_openai_model_literal_includes_stable_drift_addition() -> None:
     assert "gpt-6.2-sol" in OPENAI_MODELS
 
 
-_NOT_JSON = ValueError("not json")
+_NOT_JSON = b"not json"
 
 
 @pytest.mark.parametrize(
@@ -511,21 +512,21 @@ class TestOpenAIStream:
             pytest.param(
                 OpenAIClient.stream,
                 200,
-                {},
+                b"{}",
                 pytest.raises(LLMError, match="SSE extension"),
                 id="stream",
             ),
             pytest.param(
                 OpenAIClient.stream_raw,
                 500,
-                {"error": {"message": "boom"}},
+                b'{"error": {"message": "boom"}}',
                 pytest.raises(LLMError, match="boom"),
                 id="stream_raw",
             ),
             pytest.param(
                 OpenAIClient.stream_raw,
                 429,
-                ValueError("not json"),
+                b"not json",
                 pytest.raises(TooManyRequestsError),
                 id="stream_raw-429-non-json",
             ),
@@ -543,7 +544,12 @@ class TestOpenAIStream:
     ):
         resp = make_sse_resp([make_sse_event(json.dumps({"choices": []}))], status)
         resp.extension = None
-        resp.json.side_effect = [body]
+        content = asyncio.get_running_loop().create_future()
+        if isinstance(body, Exception):
+            content.set_exception(body)
+        else:
+            content.set_result(body)
+        resp.content = content
         client.session.post.return_value = resp
         chunks = []
         with ctx:

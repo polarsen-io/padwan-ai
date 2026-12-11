@@ -13,6 +13,7 @@ from .._base import (
     env_api_key,
     retry_after_delay,
 )
+from .._json import loads_body as _json_loads_body
 from ..errors import LLMError, Provider, TooManyRequestsError, _error_message
 from .models import JSONContent, Question, SystemOneResponse
 
@@ -40,7 +41,7 @@ def _check_resp(resp: niquests.Response) -> SystemOneResponse:
         resp.raise_for_status()
     except niquests.exceptions.HTTPError as error:
         try:
-            data: Any = resp.json()
+            data: Any = _json_loads_body(resp.content)
         except Exception:
             data = None
         body = data if isinstance(data, dict) else None
@@ -55,7 +56,7 @@ def _check_resp(resp: niquests.Response) -> SystemOneResponse:
             "typesafe", f"{resp.status_code} {message}".rstrip(), cause=error, body=body
         ) from error
     try:
-        data = resp.json()
+        data = _json_loads_body(resp.content)
     except Exception as error:
         raise LLMError("typesafe", "Malformed response body", cause=error) from error
     return _validate_response(data)

@@ -190,7 +190,7 @@ async def test_transcribe(
 async def test_transcribe_errors(status, text, match, make_resp):
     resp = make_resp(status, {"detail": "Invalid or expired API key"})
     if text is not None:
-        resp.json.side_effect = ValueError
+        resp.content = b"not json"
         resp.text = text
     client, _ = _client(resp)
 

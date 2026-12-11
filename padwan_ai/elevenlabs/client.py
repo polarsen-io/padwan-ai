@@ -19,7 +19,7 @@ from niquests.typing import MultiPartFilesType
 from urllib3.util.retry import Retry
 
 from .._base import StandaloneClientMixin, env_api_key, standalone_retry
-from .._json import dumps as _json_dumps
+from .._json import dumps as _json_dumps, loads_body as _json_loads_body
 from ..content import _read_audio
 from ..errors import (
     Provider,
@@ -436,12 +436,12 @@ class ElevenLabsClient(StandaloneClientMixin):
         """Voices available to the account: premade, cloned and added from the library."""
         params = {"show_legacy": "true"} if show_legacy else None
         resp = self._check_resp_status(await self.session.get("voices", params=params))
-        voices: list[ElevenLabsVoice] = resp.json()["voices"]
+        voices: list[ElevenLabsVoice] = _json_loads_body(resp.content)["voices"]
         return voices
 
     async def get_voice(self, voice_id: str) -> ElevenLabsVoice:
         resp = self._check_resp_status(await self.session.get(f"voices/{voice_id}"))
-        voice: ElevenLabsVoice = resp.json()
+        voice: ElevenLabsVoice = _json_loads_body(resp.content)
         return voice
 
     async def clone_voice(
@@ -468,7 +468,9 @@ class ElevenLabsClient(StandaloneClientMixin):
         resp = await self.session.post(
             "voices/add", files=cast("MultiPartFilesType", parts)
         )
-        voice_id: str = self._check_resp_status(resp).json()["voice_id"]
+        voice_id: str = _json_loads_body(self._check_resp_status(resp).content)[
+            "voice_id"
+        ]
         return voice_id
 
     async def delete_voice(self, voice_id: str) -> None:
@@ -530,5 +532,7 @@ class ElevenLabsClient(StandaloneClientMixin):
         resp = await self.session.post(
             "speech-to-text", files=cast("MultiPartFilesType", parts)
         )
-        result: ElevenLabsTranscription = self._check_resp_status(resp).json()
+        result: ElevenLabsTranscription = _json_loads_body(
+            self._check_resp_status(resp).content
+        )
         return result

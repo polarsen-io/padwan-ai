@@ -25,7 +25,12 @@ import niquests
 from urllib3 import Timeout
 
 from ._base import to_sse_url as _to_sse_url
-from ._json import dumps as _json_dumps, loads as _json_loads
+from ._json import (
+    dumps as _json_dumps,
+    dumps_bytes as _json_dumps_bytes,
+    loads as _json_loads,
+    loads_body as _json_loads_body,
+)
 from .logs import log
 from .models import ToolDefinition
 
@@ -319,7 +324,8 @@ class McpStreamable:
     )
     _tools: list[McpTool] = field(init=False, default_factory=list)
     _http: niquests.AsyncSession = field(
-        init=False, default_factory=niquests.AsyncSession
+        init=False,
+        default_factory=lambda: niquests.AsyncSession(json_encoder=_json_dumps_bytes),
     )
     _session_id: str | None = field(init=False, default=None)
     _bg_task: asyncio.Task[None] | None = field(init=False, default=None)
@@ -397,7 +403,7 @@ class McpStreamable:
             self._session_id = None
             self._last_event_id = None
             self._retry_ms = _DEFAULT_RETRY_MS
-            self._http = niquests.AsyncSession()
+            self._http = niquests.AsyncSession(json_encoder=_json_dumps_bytes)
 
     @property
     def tools(self) -> list[McpTool]:
@@ -455,7 +461,7 @@ class McpStreamable:
             if "text/event-stream" in ct:
                 async with r:
                     return await self._read_sse_response(r)
-            data: dict[str, Any] = await r.json()
+            data: dict[str, Any] = _json_loads_body(r.content)
         _check_rpc_error(data)
         return data.get("result")
 
