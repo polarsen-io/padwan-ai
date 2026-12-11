@@ -24,7 +24,11 @@ from .._base import (
     env_api_key,
     retry_after_delay,
 )
-from .._json import dumps as _json_dumps, loads as _json_loads
+from .._json import (
+    dumps as _json_dumps,
+    loads as _json_loads,
+    loads_body as _json_loads_body,
+)
 from ..content import _read_audio
 from ..conversation import ChatMessage
 from ..errors import LLMError, QuotaExceededError, TooManyRequestsError
@@ -164,7 +168,7 @@ def _check_resp_status(resp: niquests.Response) -> niquests.Response:
         return resp.raise_for_status()
     except niquests.exceptions.HTTPError as e:
         try:
-            data = resp.json()
+            data = _json_loads_body(resp.content)
         except ValueError:  # not JSON; a read error propagates
             data = None
         _raise_http_error(resp, data, e)
@@ -177,7 +181,7 @@ async def _check_stream_status(resp: niquests.AsyncResponse) -> None:
         resp.raise_for_status()
     except niquests.exceptions.HTTPError as e:
         try:
-            data = await resp.json()
+            data = _json_loads_body(await resp.content)
         except ValueError:  # not JSON; a read error propagates
             data = None
         _raise_http_error(resp, data, e)
@@ -214,7 +218,7 @@ def _check_resp[T](
     deserialized through `decoder` when provided (e.g. msgspec for typed validation)."""
     checked = _check_resp_status(resp)
     if decoder is None:
-        return checked.json()
+        return _json_loads_body(checked.content)
     if not (body := checked.content):
         raise LLMError("openai", "Empty response body")
     return decoder(body)

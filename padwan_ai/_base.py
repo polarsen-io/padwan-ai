@@ -16,7 +16,11 @@ from urllib3.exceptions import InvalidHeader
 from urllib3.util.retry import Retry
 
 from ._deprecation import warn_if_deprecated
-from ._json import loads as _json_loads
+from ._json import (
+    dumps_bytes as _json_dumps_bytes,
+    loads as _json_loads,
+    loads_body as _json_loads_body,
+)
 from .conversation import ChatMessage
 from .errors import (
     LLMError,
@@ -143,7 +147,8 @@ class LLMClientBase[RetryT: Retry](abc.ABC):
     invoke it."""
     json_encoder: JSONEncoderType | None = field(default=None, repr=False)
     """Serializer applied to ``json=`` request payloads (e.g. a msgspec/pydantic
-    encoder returning str or bytes). None keeps niquests' default encoding."""
+    encoder returning str or bytes). None uses padwan's JSON backend (meteorjson when installed, else stdlib
+    json); niquests' own default would use orjson whenever it is installed."""
 
     _api_key: str = field(init=False, repr=False)
     base_url: str = field(init=False, default="", repr=False)
@@ -245,7 +250,7 @@ class LLMClientBase[RetryT: Retry](abc.ABC):
             timeout=self.timeout,
             retries=self._retry,
             base_url=self.base_url,
-            json_encoder=self.json_encoder,
+            json_encoder=self.json_encoder or _json_dumps_bytes,
         )
         self._set_auth_headers(self._session)
         return self
@@ -361,7 +366,11 @@ class RealtimeClientBase[ConnT](abc.ABC):
                 f"{type(self).__name__} is already open; "
                 "using the same client in nested `async with` blocks is not supported"
             )
-        self._session = niquests.AsyncSession(**(self.session_kwargs or {}))
+        session_kwargs: dict[str, Any] = {
+            "json_encoder": _json_dumps_bytes,
+            **(self.session_kwargs or {}),
+        }
+        self._session = niquests.AsyncSession(**session_kwargs)
         self._set_auth_headers(self._session)
         try:
             self._conn_cm = self._connect()
@@ -483,7 +492,7 @@ class StandaloneClientMixin:
             return resp.raise_for_status()
         except niquests.exceptions.HTTPError as error:
             try:
-                data: Any = resp.json()
+                data: Any = _json_loads_body(resp.content)
             except Exception:
                 data = None
             self._raise_http_error(resp, data, error, resp.text or "")
@@ -515,7 +524,10 @@ class StandaloneClientMixin:
         if self._session is not None:
             raise RuntimeError(f"{type(self).__name__} is already open")
         session = niquests.AsyncSession(
-            timeout=self.timeout, retries=self._retry, base_url=self.base_url
+            timeout=self.timeout,
+            retries=self._retry,
+            base_url=self.base_url,
+            json_encoder=_json_dumps_bytes,
         )
         self._set_auth_headers(session)
         self._session = session
