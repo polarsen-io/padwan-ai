@@ -1,3 +1,24 @@
+## 0.20.0 (2026-12-11)
+
+orjson is no longer used, even when it is installed, plus Gemini `textNormalization` and newer runtime floors.
+
+### Features
+
+- **Gemini speech**: `SpeechConfig` models `textNormalization`, added in google-genai 3.7.0. (#220)
+
+### Fixes
+
+- **No more orjson**: orjson has unpatched critical vulnerabilities ([Trail of Bits advisory](https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/)). The optional fast JSON path now uses [meteorjson](https://github.com/trailofbits/meteorjson), their drop-in fork, and still falls back to stdlib `json`. (#223)
+- **niquests JSON**: responses and `json=` payloads go through padwan's JSON backend, where niquests would use orjson whenever it is installed. `json_encoder=None` now means padwan's backend instead of niquests' default; parsing the response bytes directly also skips niquests' charset detection. (#224)
+- **MCP**: a plain JSON (non-SSE) reply from a Streamable HTTP server no longer raises `TypeError`. (#224)
+- **Runtime floors**: urllib3-future 2.25.909; the `langfuse` and `otel` extras need langfuse 5.3.0 and opentelemetry-api 1.46.1. (#211)
+
+### Docs and tooling
+
+- Type checking moves from pyright to ty. (#213)
+- uv resolution is held back 3 days to match Renovate's minimum release age. (#221)
+- Weekly LLM SDK refreshes, and dev, CI and build backend bumps. (#209, #210, #212, #214, #215, #216, #217, #219, #222)
+
 ## 0.19.2 (2026-11-23)
 
 New OpenAI and Gemini model aliases, and a newer urllib3-future floor.
