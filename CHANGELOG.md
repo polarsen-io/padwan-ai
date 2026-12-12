@@ -1,3 +1,11 @@
+## 0.20.1 (2026-12-12)
+
+Streamed events now use padwan's JSON backend too.
+
+### Fixes
+
+- **SSE JSON**: streamed chunks (LLM streaming and MCP) are parsed with meteorjson when it is installed, where `event.json()` always used stdlib `json`. (#227)
+
 ## 0.20.0 (2026-12-11)
 
 orjson is no longer used, even when it is installed, plus Gemini `textNormalization` and newer runtime floors.
