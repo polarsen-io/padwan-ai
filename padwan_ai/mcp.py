@@ -488,7 +488,7 @@ class McpStreamable:
             if not event.data:
                 continue
             try:
-                data: dict[str, Any] = event.json()
+                data: dict[str, Any] = _json_loads(event.data)
             except ValueError:
                 log.warning("MCP: ignoring malformed SSE event: %s", event.data)
                 continue
@@ -538,7 +538,7 @@ class McpStreamable:
                     if not event.data:
                         continue
                     try:
-                        msg: dict[str, Any] = event.json()
+                        msg: dict[str, Any] = _json_loads(event.data)
                     except ValueError:
                         log.warning("MCP: ignoring malformed SSE event: %s", event.data)
                         continue
