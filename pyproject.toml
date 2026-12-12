@@ -65,7 +65,7 @@ dev = [
 ]
 llms = [
     "anthropic>=2.18.0",
-    "elevenlabs>=2.81.0",
+    "elevenlabs>=2.82.0",
     "google-genai>=3.8.0",
     "gradium>=0.6.5",
     "mcp>=2.3.0",
@@ -79,7 +79,7 @@ research = [
     "python-dotenv>=1.2.4",
 ]
 docs = [
-    "zensical>=0.1.5",
+    "zensical>=0.1.6",
 ]
 
 [tool.ruff.lint]
