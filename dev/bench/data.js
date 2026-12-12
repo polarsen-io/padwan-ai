@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796988177129,
+  "lastUpdate": 1797105128688,
   "repoUrl": "https://github.com/polarsen-io/padwan-ai",
   "entries": {
     "Import Performance": [
@@ -8807,6 +8807,66 @@ window.BENCHMARK_DATA = {
             "name": "3.15 · padwan_ai.otel",
             "value": 226.18,
             "range": "2.1",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "julien.brayere@obitrain.com",
+            "name": "Julien Brayere",
+            "username": "Andarius"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ea633f988fb9fc0e1e0c99476a05c49481cd4c59",
+          "message": "fix: parse SSE events through padwan's JSON backend (#227)\n\nevent.json() in urllib3-future always uses stdlib json; parse event.data\nwith _json.loads like the rest of padwan's response handling.",
+          "timestamp": "2026-12-12T20:51:05+01:00",
+          "tree_id": "b75c7bf07fc12fa576652cdd930a020e7c190caf",
+          "url": "https://github.com/polarsen-io/padwan-ai/commit/ea633f988fb9fc0e1e0c99476a05c49481cd4c59"
+        },
+        "date": 1797105127714,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "3.13 · padwan_ai (facade)",
+            "value": 255.1,
+            "range": "1.53",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.openai",
+            "value": 252.69,
+            "range": "0.76",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.otel",
+            "value": 278.62,
+            "range": "2.57",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai (facade)",
+            "value": 55.69,
+            "range": "0.54",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.openai",
+            "value": 205.04,
+            "range": "1.1",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.otel",
+            "value": 247.77,
+            "range": "2.18",
             "unit": "ms"
           }
         ]
