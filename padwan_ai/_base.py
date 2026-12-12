@@ -206,7 +206,7 @@ class LLMClientBase[RetryT: Retry](abc.ABC):
                 if event.data == done_sentinel:
                     break
                 try:
-                    yield event.json()
+                    yield _json_loads(event.data)
                 except ValueError as e:
                     raise LLMError(self.provider, f"Stream parse error: {e}") from e
         finally:
