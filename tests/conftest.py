@@ -91,10 +91,6 @@ def make_sse_event():
         ev.id = event_id
         ev.retry = retry
         ev.data = data
-        if data:
-            ev.json = MagicMock(return_value=json.loads(data))
-        else:
-            ev.json = MagicMock(side_effect=ValueError("empty SSE data"))
         return ev
 
     return _make
