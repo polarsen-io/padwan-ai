@@ -40,6 +40,7 @@ GeminiLiveModel = Literal[
     "gemini-3.1-flash-live-preview",
     "gemini-2.5-flash-native-audio-latest",
     "gemini-3.5-transcribe-live",
+    "gemini-transcribe-live-1",
     "gemini-3.8-live",
     "gemini-3.8-live-extended-thinking",
     "gemini-4-live",
