@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797452885441,
+  "lastUpdate": 1797886407647,
   "repoUrl": "https://github.com/polarsen-io/padwan-ai",
   "entries": {
     "Import Performance": [
@@ -9107,6 +9107,66 @@ window.BENCHMARK_DATA = {
             "name": "3.15 · padwan_ai.otel",
             "value": 232.51,
             "range": "7.43",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "julien.brayere@obitrain.com",
+            "name": "Julien Brayere",
+            "username": "Andarius"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff0d9cbb5118576420956c58353af34fba4ae7f4",
+          "message": "fix(mcp): read JSON replies and send negotiated headers in McpStreamable (#218)\n\n* fix(mcp): read JSON replies and send negotiated headers in McpStreamable\n\n- POST with stream=True so a JSON reply's body can be awaited; it raised\n  TypeError on servers answering with application/json.\n- Send the protocol version the server negotiated in MCP-Protocol-Version,\n  and none on initialize.\n- Accept both reply formats on notifications and raise on HTTP errors; the\n  official server rejected initialized and cancelled with 406.\n- Test against the official MCPServer over HTTP in JSON and SSE modes, and\n  check wire types, methods and the protocol version against the mcp SDK.\n\n* fix(mcp): align HTTP and stdio tool calls with the Python SDK\n\n- Negotiate discovery or legacy sessions and resume each SSE stream independently.\n- Read large stdio frames, isolate child environments and handle server pings.\n- Follow tool pages, check structured results and compare both clients in CI.\n\n* fix(mcp): preserve SSE and request origin on Niquests redirects\n\n- Follow method-preserving redirects within the MCP endpoint's origin.\n- Keep the SSE parser active after absolute redirects and reuse its cancellation handling.\n- Match the SDK's connect and read timeouts for ordinary requests.\n\n* refactor(mcp): group the clients and protocol in padwan_ai.mcp\n\n- Separate shared discovery and types from HTTP and stdio transport code.\n- Keep existing public imports and put session headers in the HTTP client.\n\n* refactor(mcp): share notifications and HTTP test setup\n\n- Build notifications once for both transports and create stdio futures\n  on the running loop so a new client can be represented before startup.\n- Reuse handshake replies and SSE fixtures across HTTP tests while\n  keeping protocol negotiation and failure cases explicit.\n\n* fix(mcp): recover dropped streams and keep typed tools callable\n\n- Keep structured results available without `jsonschema` and validate them when installed.\n- Close rejected responses before recovery and preserve SSE cursors across transient GET failures.\n- Refresh on subscription acknowledgment and prevent stale lists from replacing newer tools and headers.",
+          "timestamp": "2026-12-21T21:52:06+01:00",
+          "tree_id": "e91c40699aca9c8a9cb56ab3d7e86bbe483a7aae",
+          "url": "https://github.com/polarsen-io/padwan-ai/commit/ff0d9cbb5118576420956c58353af34fba4ae7f4"
+        },
+        "date": 1797886406651,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "3.13 · padwan_ai (facade)",
+            "value": 265.27,
+            "range": "5.2",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.openai",
+            "value": 269.29,
+            "range": "6",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.otel",
+            "value": 288.77,
+            "range": "2.75",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai (facade)",
+            "value": 56.76,
+            "range": "0.86",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.openai",
+            "value": 206.73,
+            "range": "2.93",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.otel",
+            "value": 258.07,
+            "range": "3.95",
             "unit": "ms"
           }
         ]
