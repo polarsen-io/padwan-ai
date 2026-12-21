@@ -102,6 +102,10 @@ class _SseExtension(AsyncServerSideEventExtensionFromHTTP):
     def implementation() -> str:
         return SSE_IMPLEMENTATION
 
+    def resume_from(self, event_id: str) -> None:
+        """Seed the parser so only an explicit empty ID clears a resumed cursor."""
+        self._last_event_id = event_id
+
     async def next_payload(self, *, raw: bool = False) -> Any:
         task = asyncio.current_task()
         # compare to the count before: the caller may already have pending cancel requests

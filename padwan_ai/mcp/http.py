@@ -49,8 +49,26 @@ type OnAuth = Callable[["McpStreamable"], str | Awaitable[str]]
 _ACCEPT_POST = "application/json, text/event-stream"
 _MAX_LISTEN_RETRIES = 5
 _DEFAULT_RETRY_MS = 3_000
+_SUBSCRIPTION_STABLE_S = 60.0
 # no read timeout: the notification stream idles by design
 _LISTEN_TIMEOUT = Timeout(connect=30, read=None)
+
+
+def _is_transient(exc: Exception) -> bool:
+    """Distinguish a dropped connection from permanent Niquests errors."""
+    if isinstance(exc, niquests.HTTPError):
+        return exc.response is not None and exc.response.status_code in (
+            HTTPStatus.BAD_GATEWAY,
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            HTTPStatus.GATEWAY_TIMEOUT,
+        )
+    if isinstance(exc, (niquests.exceptions.SSLError, niquests.exceptions.ProxyError)):
+        return False
+    if isinstance(exc, niquests.RequestException):
+        return isinstance(
+            exc, (niquests.ConnectionError, niquests.exceptions.ChunkedEncodingError)
+        )
+    return isinstance(exc, (OSError, ProtocolError))
 
 
 @dataclass
@@ -66,11 +84,13 @@ class _SseCursor:
         ext = response.extension
         if ext is None:
             raise RuntimeError("SSE extension not available on response")
+        if self.last_event_id and isinstance(ext, _SseExtension):
+            ext.resume_from(self.last_event_id)
         while not ext.closed:
             try:
                 event = await ext.next_payload()
-            except (OSError, ProtocolError):
-                if not self.last_event_id:
+            except (OSError, ProtocolError) as exc:
+                if not self.last_event_id or not _is_transient(exc):
                     raise
                 return
             if event is None:
@@ -250,7 +270,26 @@ class McpStreamable(_McpClient):
             else None,
         )
 
-    async def _on_server_message(self, msg: dict[str, Any]) -> None:
+    async def _listen_for_changes(self) -> None:
+        """Reopen dropped HTTP subscriptions with bounded backoff."""
+        clock = asyncio.get_running_loop().time
+        failures = 0
+        while True:
+            opened = clock()
+            try:
+                await super()._listen_for_changes()
+                return
+            except Exception as exc:
+                if clock() - opened >= _SUBSCRIPTION_STABLE_S:
+                    failures = 0
+                if failures >= _MAX_LISTEN_RETRIES or not _is_transient(exc):
+                    raise
+            await asyncio.sleep(2**failures)
+            failures += 1
+
+    async def _on_server_message(
+        self, msg: dict[str, Any], *, subscription: bool = False
+    ) -> None:
         """Answer a server request, or act on a server notification."""
         method = msg.get("method")
         if _is_request(msg):
@@ -260,8 +299,20 @@ class McpStreamable(_McpClient):
                 await self._send(_reply_to(msg))
             except Exception:
                 log.warning("MCP: failed to answer server %s", method, exc_info=True)
-        elif method == _Notification.TOOLS_CHANGED:
-            await self._refresh_tools()
+        elif method == _Notification.TOOLS_CHANGED or (
+            subscription and method == _Notification.SUBSCRIPTION_ACK
+        ):
+            if method == _Notification.SUBSCRIPTION_ACK and not msg.get(
+                "params", {}
+            ).get("notifications", {}).get("toolsListChanged"):
+                log.warning("MCP server declined tool change notifications")
+                return
+            try:
+                await self._refresh_tools()
+            except Exception as exc:
+                if subscription and _is_transient(exc):
+                    raise
+                log.warning("MCP tool refresh failed", exc_info=True)
         elif method == _Notification.PROGRESS and msg.get("params"):
             if self.on_progress is not None:
                 self.on_progress(msg["params"])
@@ -279,56 +330,60 @@ class McpStreamable(_McpClient):
         payload = self._request(req_id, method, params)
         async with _cancel_on_abort(self.cancel, req_id, method):
             r = await self._post(payload)
+        # Release the rejected stream before recovering, which sends new requests.
         async with r:
-            if r.status_code == HTTPStatus.UNAUTHORIZED:
-                if self.on_auth is not None and _reauth:
-                    token = self.on_auth(self)
-                    if inspect.isawaitable(token):
-                        token = await token
-                    self.token = token
-                    return await self._rpc(
-                        method, params, _reinit=_reinit, _reauth=False
-                    )
-                raise RuntimeError("MCP server requires authorization (HTTP 401)")
-            if r.status_code == HTTPStatus.NOT_FOUND and self._session_id and _reinit:
-                was_listening = self._bg_task is not None
-                await self._stop_listener()
-                self._session_id = None
-                self._protocol_version = None
-                self._listener = _SseCursor()
-                await self._initialize_legacy()
-                if was_listening:
-                    self._bg_task = asyncio.create_task(self._listen())
+            unauthorized = r.status_code == HTTPStatus.UNAUTHORIZED
+            expired = (
+                r.status_code == HTTPStatus.NOT_FOUND
+                and bool(self._session_id)
+                and _reinit
+            )
+            if not unauthorized and not expired:
+                return await self._read_response(r, req_id, method)
+        if expired:
+            was_listening = self._bg_task is not None
+            await self._stop_listener()
+            self._session_id = None
+            self._protocol_version = None
+            self._listener = _SseCursor()
+            await self._initialize_legacy()
+            if was_listening:
+                self._bg_task = asyncio.create_task(self._listen())
+            return await self._rpc(method, params, _reinit=False, _reauth=_reauth)
+        if self.on_auth is None or not _reauth:
+            raise RuntimeError("MCP server requires authorization (HTTP 401)")
+        token = self.on_auth(self)
+        if inspect.isawaitable(token):
+            token = await token
+        self.token = token
+        return await self._rpc(method, params, _reinit=_reinit, _reauth=False)
 
-                return await self._rpc(method, params, _reinit=False, _reauth=_reauth)
-            ct = r.headers.get("content-type", "").lower()
-            if r.status_code == HTTPStatus.ACCEPTED:
-                raise _RpcError(
-                    {"code": -32600, "message": "No response to MCP request"}
-                )
-            if r.status_code is not None and r.status_code >= HTTPStatus.BAD_REQUEST:
-                if "application/json" in ct:
-                    with contextlib.suppress(ValueError):
-                        body = _json_loads_body(await r.content)
-                        if isinstance(body, dict) and isinstance(
-                            body.get("error"), dict
-                        ):
-                            raise _RpcError(body["error"])
-                if (
-                    method == "server/discover"
-                    and r.status_code < HTTPStatus.INTERNAL_SERVER_ERROR
-                ):
-                    raise _RpcError(
-                        {"code": r.status_code, "message": "Discovery rejected"}
-                    )
-            r.raise_for_status()
-            if method == "initialize":
-                self._session_id = r.headers.get("MCP-Session-Id")
-            async with _cancel_on_abort(self.cancel, req_id, method):
-                if "text/event-stream" in ct:
-                    return await self._read_sse_response(r, req_id, method)
-                data: dict[str, Any] = _json_loads_body(await r.content)
-        return _rpc_result(data, req_id)
+    async def _read_response(
+        self, response: niquests.AsyncResponse, request_id: str, method: _RpcMethod
+    ) -> Any:
+        ct = response.headers.get("content-type", "").lower()
+        status = response.status_code
+        if status == HTTPStatus.ACCEPTED:
+            raise _RpcError({"code": -32600, "message": "No response to MCP request"})
+        if status is not None and status >= HTTPStatus.BAD_REQUEST:
+            if "application/json" in ct:
+                with contextlib.suppress(ValueError):
+                    body = _json_loads_body(await response.content)
+                    if isinstance(body, dict) and isinstance(body.get("error"), dict):
+                        raise _RpcError(body["error"])
+            if (
+                method == "server/discover"
+                and status < HTTPStatus.INTERNAL_SERVER_ERROR
+            ):
+                raise _RpcError({"code": status, "message": "Discovery rejected"})
+        response.raise_for_status()
+        if method == "initialize":
+            self._session_id = response.headers.get("MCP-Session-Id")
+        async with _cancel_on_abort(self.cancel, request_id, method):
+            if "text/event-stream" in ct:
+                return await self._read_sse_response(response, request_id, method)
+            data: dict[str, Any] = _json_loads_body(await response.content)
+        return _rpc_result(data, request_id)
 
     async def _read_sse_response(
         self, response: niquests.AsyncResponse, request_id: str, method: _RpcMethod
@@ -336,6 +391,8 @@ class McpStreamable(_McpClient):
         """Resume only the interrupted legacy POST, never the notification listener."""
         cursor = _SseCursor()
         listener = self._listener
+        subscription = method == "subscriptions/listen"
+        error: Exception | None = None
         for attempt in range(_MAX_LISTEN_RETRIES + 1):
             if attempt:
                 await asyncio.sleep(cursor.retry_ms / 1000)
@@ -343,18 +400,27 @@ class McpStreamable(_McpClient):
                     break
                 headers = self._headers(accept="text/event-stream")
                 headers["Last-Event-ID"] = cursor.last_event_id
-                response = await self._http.get(
-                    self._sse_url, headers=headers, stream=True
-                )
+                try:
+                    response = await self._http.get(
+                        self._sse_url, headers=headers, stream=True
+                    )
+                except (OSError, ProtocolError) as exc:
+                    if not _is_transient(exc):
+                        raise
+                    error = exc
+                    continue
+                error = None
             async with response if attempt else contextlib.nullcontext(response):
                 response.raise_for_status()
                 async for data in cursor.messages(response):
                     if "result" in data or "error" in data:
                         return _rpc_result(data, request_id)
-                    await self._on_server_message(data)
+                    await self._on_server_message(data, subscription=subscription)
             if not cursor.last_event_id or self._modern or method == "server/discover":
                 break
-        raise RuntimeError("SSE stream ended without a JSON-RPC response")
+        if subscription:
+            raise ConnectionError("MCP subscription stream ended unexpectedly")
+        raise RuntimeError("SSE stream ended without a JSON-RPC response") from error
 
     async def _stop_listener(self) -> None:
         if self._bg_task is not asyncio.current_task():

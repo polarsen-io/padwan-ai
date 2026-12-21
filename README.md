@@ -131,7 +131,7 @@ Thinking tokens stream separately through an `on_thought` callback on every clie
 
 ## More
 
-- [**MCP**](docs/mcp.md) supports Streamable HTTP and stdio with automatic discovery and a legacy fallback. Install `jsonschema` for tools that declare an output schema.
+- [**MCP**](docs/mcp.md) supports Streamable HTTP and stdio with automatic discovery and a legacy fallback. Install `jsonschema` for full output validation.
 - **Realtime voice**: `RealtimeClient` speech-to-speech over WebSocket for OpenAI, Gemini Live and Grok Voice. [docs/clients/openai.md](docs/clients/openai.md)
 - **Text-to-speech**: `GeminiClient.generate_speech` for Gemini TTS models, single voice or scripted two-speaker dialogue. [docs/clients/gemini.md](docs/clients/gemini.md#text-to-speech)
 - **Observability**: opt-in OpenTelemetry GenAI spans and metrics with `otel.instrument()`, or a one-call Langfuse adapter. Ships a Grafana dashboard. [docs/observability.md](docs/observability.md)

@@ -14,6 +14,7 @@ from ..models import ToolDefinition
 
 
 class _Notification(enum.StrEnum):
+    SUBSCRIPTION_ACK = "notifications/subscriptions/acknowledged"
     TOOLS_CHANGED = "notifications/tools/list_changed"
     PROGRESS = "notifications/progress"
     INITIALIZED = "notifications/initialized"

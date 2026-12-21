@@ -43,34 +43,37 @@ type _ToolCaller = Callable[[str, dict[str, Any]], Awaitable[_ToolResult]]
 def _output_validator(
     name: str, schema: dict[str, Any]
 ) -> Callable[[_ToolResult], None]:
-    try:
-        from jsonschema.exceptions import SchemaError, ValidationError
-        from jsonschema.validators import validator_for
-        from referencing import Registry
-        from referencing.exceptions import Unresolvable
-    except ImportError as exc:
-        raise RuntimeError(
-            f"Install jsonschema to validate the output of MCP tool {name!r}"
-        ) from exc
-
     if not isinstance(schema, dict):
         raise RuntimeError(f"Invalid output schema for MCP tool {name!r}")
     try:
-        cls = validator_for(schema)
-        cls.check_schema(schema)
-    except (SchemaError, TypeError) as exc:
-        raise RuntimeError(f"Invalid output schema for MCP tool {name!r}") from exc
-    # A server-provided schema must never fetch remote references.
-    validator = cls(schema, registry=Registry())
+        from jsonschema import exceptions, validators
+    except ModuleNotFoundError as exc:
+        if exc.name != "jsonschema":
+            raise
+        log.warning("Install jsonschema to validate the output of MCP tool %r", name)
+        validator = None
+    else:
+        from referencing import Registry
+        from referencing.exceptions import Unresolvable
+
+        try:
+            cls = validators.validator_for(schema)
+            cls.check_schema(schema)
+        except (exceptions.SchemaError, TypeError) as exc:
+            raise RuntimeError(f"Invalid output schema for MCP tool {name!r}") from exc
+        # A server-provided schema must never fetch remote references.
+        validator = cls(schema, registry=Registry())
 
     def validate(result: _ToolResult) -> None:
         if result.get("isError"):
             return
         if "structuredContent" not in result:
             raise RuntimeError(f"MCP tool {name!r} did not return structured content")
+        if validator is None:
+            return
         try:
             validator.validate(result["structuredContent"])
-        except (ValidationError, Unresolvable) as exc:
+        except (exceptions.ValidationError, Unresolvable) as exc:
             raise RuntimeError(
                 f"Invalid structured content from MCP tool {name!r}"
             ) from exc
@@ -241,6 +244,8 @@ class _McpClient(ABC):
     _param_headers: dict[str, HeaderMap]
     _protocol_version: str | None = None
     _subscription: asyncio.Task[None] | None = None
+    _refresh_started: int = 0
+    _refresh_applied: int = 0
 
     @property
     def protocol_version(self) -> str | None:
@@ -360,11 +365,14 @@ class _McpClient(ABC):
 
     async def _subscribe(self) -> None:
         try:
-            await self._rpc(
-                "subscriptions/listen", {"notifications": {"toolsListChanged": True}}
-            )
+            await self._listen_for_changes()
         except Exception:
             log.warning("MCP tool subscription stopped", exc_info=True)
+
+    async def _listen_for_changes(self) -> None:
+        await self._rpc(
+            "subscriptions/listen", {"notifications": {"toolsListChanged": True}}
+        )
 
     async def _stop_subscription(self) -> None:
         await _cancel_task(self._subscription)
@@ -375,9 +383,15 @@ class _McpClient(ABC):
         return self._tools
 
     async def _refresh_tools(self) -> None:
+        self._refresh_started += 1
+        revision = self._refresh_started
+        raw_tools = await _list_tools(self._rpc)
+        # A nested list change can finish before the request that triggered it.
+        if revision < self._refresh_applied:
+            return
         accepted: list[dict[str, Any]] = []
         mappings: dict[str, HeaderMap] = {}
-        for tool in await _list_tools(self._rpc):
+        for tool in raw_tools:
             if self._modern:
                 try:
                     mapping = header_map(tool.get("inputSchema") or {})
@@ -390,6 +404,7 @@ class _McpClient(ABC):
         # Keep references held by AgentSession valid across refreshes.
         self._tools[:] = _build_tools(accepted, self._call, self.name_prefix)
         self._param_headers = mappings
+        self._refresh_applied = revision
 
     async def _call(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         result = await self._rpc(

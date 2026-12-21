@@ -10,7 +10,9 @@ By default, both clients try `server/discover` for [MCP 2026-07-28](https://mode
 
 ## Quick start
 
-If a tool declares an `outputSchema` (available as `tool.output_schema`), install `jsonschema` in your application (`uv add jsonschema`). Padwan checks that the validator is available and the schema is valid **before sending the tool call**. A successful response must include matching `structuredContent`. Invalid or missing output raises `RuntimeError`. A tool error (`isError: true`) passes through unchanged. Tools without an output schema need no extra package.
+When a tool declares an `outputSchema` (available as `tool.output_schema`), successful responses must include `structuredContent`. Tool errors (`isError: true`) pass through unchanged.
+
+Install `jsonschema` (`uv add jsonschema`) to check the schema before sending the call and validate the returned content against it. Invalid schemas or results raise `RuntimeError`. Without the package, Padwan logs a warning on first use of each tool with an output schema and still checks for `structuredContent`.
 
 ```python
 from padwan_ai import McpStreamable, McpStdio
@@ -79,7 +81,9 @@ The client allows redirects that preserve the HTTP method and origin, including 
 
 With `2026-07-28`, each POST carries the protocol version, client info and capabilities in `params._meta`. HTTP headers identify the version and method. Tool calls also send `Mcp-Name` and mirror arguments marked with `x-mcp-header` in `Mcp-Param-*` headers. Both transports skip tools with invalid header annotations during modern discovery.
 
-The client uses `subscriptions/listen` for tool changes when the server advertises `tools.listChanged`. There is no separate GET listener or session DELETE. A call to `ping()` uses `server/discover` to check liveness.
+When the server advertises `tools.listChanged`, the client opens a [tool subscription](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions). A dropped connection triggers up to five retries with delays of 1, 2, 4, 8 and 16 seconds. The client refreshes its tools when the server acknowledges the subscription, so it picks up changes made while disconnected. A final response ends the subscription. Closing the client cancels pending retries.
+
+There is no separate GET listener or session DELETE. A call to `ping()` uses `server/discover` to check liveness.
 
 ### Legacy HTTP channels
 
@@ -171,7 +175,7 @@ Without `on_auth`, a 401 raises `RuntimeError`.
 
 ### Legacy reconnection with `Last-Event-ID`
 
-Each SSE response has its own cursor. If a legacy tool call loses its stream after receiving an event ID, the client resumes it with GET and `Last-Event-ID` without repeating the POST. A listener reconnect uses only the listener’s cursor. Modern HTTP never replays interrupted streams.
+Each SSE response has its own cursor. If a legacy tool call loses its stream after receiving an event ID, the client resumes it with GET and `Last-Event-ID` without repeating the POST. Transient connection failures during resumption count toward the five GET attempts. A keep-alive without an ID preserves the cursor. An empty `id:` clears it. The listener uses its own cursor. Modern HTTP never replays interrupted tool calls.
 
 ```mermaid
 sequenceDiagram

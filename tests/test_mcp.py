@@ -2,7 +2,7 @@ import asyncio
 import json
 import socket
 import sys
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager, nullcontext
 from http import HTTPStatus
 from typing import cast, get_args, get_type_hints
@@ -15,8 +15,9 @@ import uvicorn
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types.version import LATEST_HANDSHAKE_VERSION, LATEST_MODERN_VERSION
 from pydantic import BaseModel
+from urllib3.exceptions import ProtocolError
 
-from padwan_ai._base import to_sse_url as _to_sse_url
+from padwan_ai._base import _SseExtension, to_sse_url as _to_sse_url
 from padwan_ai.mcp import McpStdio, McpStreamable, McpTool, ProgressEvent
 from padwan_ai.mcp.client import (
     _PROTOCOL_VERSION,
@@ -25,6 +26,7 @@ from padwan_ai.mcp.client import (
     _reply_to,
     _sanitize_prefix,
 )
+from padwan_ai.mcp.http import _SseCursor
 from padwan_ai.mcp.types import (
     _JsonRpcError,
     _JsonRpcErrorReply,
@@ -478,21 +480,29 @@ async def test_declared_output_schema(schema, result, expected):
 
 
 @pytest.mark.parametrize(
-    "schema, error",
+    "schema",
     [
-        pytest.param({"type": "object"}, "Install jsonschema", id="missing-library"),
-        pytest.param({"type": "unknown"}, "Invalid output schema", id="invalid-type"),
-        pytest.param("invalid", "Invalid output schema", id="invalid-schema"),
+        pytest.param({"type": "unknown"}, id="invalid-type"),
+        pytest.param("invalid", id="invalid-schema"),
     ],
 )
-async def test_invalid_validator_prevents_side_effects(monkeypatch, schema, error):
-    if error == "Install jsonschema":
-        monkeypatch.setitem(sys.modules, "jsonschema.validators", None)
+async def test_invalid_validator_prevents_side_effects(schema):
     call = AsyncMock()
     (tool,) = _build_tools([{"name": "publish", "outputSchema": schema}], call)
-    with pytest.raises(RuntimeError, match=error):
+    with pytest.raises(RuntimeError, match="Invalid output schema"):
         await tool.handler({})
     call.assert_not_awaited()
+
+
+async def test_output_schema_without_jsonschema(monkeypatch, caplog):
+    monkeypatch.setitem(sys.modules, "jsonschema", None)
+    result = {"structuredContent": {"value": 21}}
+    call = AsyncMock(side_effect=[result, {"content": []}])
+    (tool,) = _build_tools([{"name": "add", "outputSchema": {"type": "object"}}], call)
+    assert await tool.handler({}) == result
+    with pytest.raises(RuntimeError, match="did not return"):
+        await tool.handler({})
+    assert caplog.text.count("jsonschema") == 1
 
 
 # McpStreamable — helpers
@@ -578,11 +588,11 @@ def _make_sse_event(
 
 
 def _make_sse_response(
-    events: list[MagicMock],
+    events: Sequence[MagicMock | Exception],
     status: int = 200,
     session_id: str | None = "sess-123",
 ) -> AsyncMock:
-    """Yield each event once, then close the stream."""
+    """Yield or raise each event once, then close the stream."""
     resp = _make_response({}, status, "text/event-stream", session_id)
     pending = iter(events)
     ext = MagicMock(closed=False)
@@ -590,10 +600,18 @@ def _make_sse_response(
     async def receive():
         event = next(pending, None)
         ext.closed = event is None
+        if isinstance(event, Exception):
+            raise event
         return event
 
     ext.next_payload = receive
     resp.extension = ext
+    return resp
+
+
+def _make_http_error(status: int) -> AsyncMock:
+    resp = _make_sse_response([], status)
+    resp.raise_for_status.side_effect = niquests.HTTPError(str(status), response=resp)
     return resp
 
 
@@ -780,7 +798,14 @@ class TestMcpStreamable:
                 client._http.rebuild_method(request, response)
                 assert request.url == _to_sse_url(target)
 
-    async def test_modern_subscription_refresh_and_cleanup(self, mock_http):
+    @pytest.mark.parametrize(
+        "slow",
+        [
+            pytest.param(False, id="ordinary"),
+            pytest.param(True, id="initial-list-finishes-last"),
+        ],
+    )
+    async def test_modern_subscription_refresh_and_cleanup(self, mock_http, slow):
         refreshed = asyncio.Event()
         changed = _make_sse_event('{"method":"notifications/tools/list_changed"}')
         subscription = _make_sse_response([])
@@ -792,11 +817,18 @@ class TestMcpStreamable:
             refreshed.set()
             await asyncio.Event().wait()
 
+        async def slow_body():
+            await refreshed.wait()
+            return json.dumps(_TOOLS_RESULT).encode()
+
+        initial = _make_response(_TOOLS_RESULT)
+        if slow:
+            type(initial).content = PropertyMock(side_effect=slow_body)
         subscription.extension.next_payload = receive
         client = _mock_client(
             mock_http,
             _make_response(_discover_result(tools={"listChanged": True})),
-            _make_response(_TOOLS_RESULT),
+            initial,
             subscription,
             _make_response(_jsonrpc_result({"tools": []})),
         )
@@ -816,7 +848,84 @@ class TestMcpStreamable:
         mock_http.get.assert_not_awaited()
         mock_http.delete.assert_not_awaited()
 
-    async def test_stateless_header_mapping(self, mock_http):
+    @pytest.mark.parametrize(
+        "failure, reconnect",
+        [
+            pytest.param(_make_sse_response([]), True, id="unexpected-eof"),
+            pytest.param(
+                _make_sse_response([ProtocolError()]), True, id="broken-stream"
+            ),
+            pytest.param(niquests.ConnectionError(), True, id="connection-refused"),
+            pytest.param(
+                _make_http_error(HTTPStatus.SERVICE_UNAVAILABLE), True, id="unavailable"
+            ),
+            pytest.param(_make_response(_jsonrpc_result({})), False, id="clean-end"),
+            pytest.param(_make_http_error(HTTPStatus.UNAUTHORIZED), False, id="auth"),
+            pytest.param(niquests.exceptions.SSLError(), False, id="tls"),
+        ],
+    )
+    async def test_subscription_recovery(
+        self, mock_http, monkeypatch, failure, reconnect
+    ):
+        delay = AsyncMock()
+        monkeypatch.setattr(asyncio, "sleep", delay)
+        ack = _make_sse_event(
+            '{"method":"notifications/subscriptions/acknowledged",'
+            '"params":{"notifications":{"toolsListChanged":true}}}'
+        )
+        end = _make_sse_event(json.dumps(_jsonrpc_result({})))
+        client = _mock_client(
+            mock_http,
+            failure,
+            _make_sse_response([ack, end]),
+            _make_response(_TOOLS_RESULT),
+        )
+        client._protocol_version = LATEST_MODERN_VERSION
+        await client._subscribe()
+        methods = [c.kwargs["json"]["method"] for c in mock_http.post.call_args_list]
+        expected = ["subscriptions/listen"]
+        if reconnect:
+            expected.extend(["subscriptions/listen", "tools/list"])
+            assert [tool.name for tool in client.tools] == ["search"]
+        assert methods == expected
+        assert delay.await_count == int(reconnect)
+        mock_http.get.assert_not_awaited()
+
+    async def test_subscription_retry_limit(self, mock_http, monkeypatch):
+        delay = AsyncMock()
+        monkeypatch.setattr(asyncio, "sleep", delay)
+        client = _mock_client(mock_http)
+        client._protocol_version = LATEST_MODERN_VERSION
+        mock_http.post.side_effect = niquests.ConnectionError()
+        await client._subscribe()
+        assert mock_http.post.await_count == 6
+        assert [c.args[0] for c in delay.await_args_list] == [1, 2, 4, 8, 16]
+
+    async def test_exit_cancels_subscription_backoff(self, mock_http, monkeypatch):
+        waiting = asyncio.Event()
+
+        async def pause(seconds):
+            waiting.set()
+            await asyncio.Event().wait()
+
+        monkeypatch.setattr(asyncio, "sleep", pause)
+        client = _mock_client(
+            mock_http,
+            _make_response(_discover_result(tools={"listChanged": True})),
+            _make_response(_TOOLS_RESULT),
+            _make_sse_response([]),
+        )
+        async with asyncio.timeout(3), client:
+            await waiting.wait()
+            subscription = client._subscription
+        assert subscription is not None and subscription.cancelled()
+        assert mock_http.post.await_count == 3
+
+    @pytest.mark.parametrize(
+        "nested",
+        [pytest.param(False, id="initial"), pytest.param(True, id="nested-change")],
+    )
+    async def test_stateless_header_mapping(self, mock_http, nested):
         definitions = _jsonrpc_result(
             {
                 "tools": [
@@ -836,13 +945,15 @@ class TestMcpStreamable:
                 ]
             }
         )
+        replies = [_make_response(definitions), _make_response(_CALL_RESULT)]
+        if nested:
+            change = _make_sse_event('{"method":"notifications/tools/list_changed"}')
+            stale = _make_sse_event(json.dumps(_TOOLS_RESULT))
+            replies.insert(0, _make_sse_response([change, stale]))
         client = _mock_client(
-            mock_http,
-            _make_response(_discover_result(tools={})),
-            _make_response(definitions),
-            _make_response(_CALL_RESULT),
+            mock_http, _make_response(_discover_result(tools={})), *replies
         )
-        async with client:
+        async with asyncio.timeout(3), client:
             assert [t.name for t in client.tools] == ["echo"]
             await client.tools[0].handler({"x": "Paris"})
             headers = mock_http.post.call_args.kwargs["headers"]
@@ -854,30 +965,81 @@ class TestMcpStreamable:
         mock_http.delete.assert_not_awaited()
 
     @pytest.mark.parametrize(
-        "modern, expected",
+        "modern, interruptions, gets, expected",
         [
-            pytest.param(False, nullcontext(), id="legacy-resume"),
+            pytest.param(False, [], 1, nullcontext(), id="legacy-resume"),
             pytest.param(
-                True, pytest.raises(RuntimeError, match="ended"), id="modern-no-replay"
+                True,
+                [],
+                0,
+                pytest.raises(RuntimeError, match="ended"),
+                id="modern-no-replay",
+            ),
+            pytest.param(
+                False,
+                [niquests.ConnectionError(), OSError(), ProtocolError()],
+                4,
+                nullcontext(),
+                id="transient-get-errors",
+            ),
+            pytest.param(
+                False,
+                [niquests.ConnectionError("down")] * 5,
+                5,
+                pytest.raises(RuntimeError, match="ended"),
+                id="retries-exhausted",
+            ),
+            pytest.param(
+                False,
+                [_make_http_error(HTTPStatus.BAD_REQUEST)],
+                1,
+                pytest.raises(niquests.HTTPError),
+                id="http-error-is-terminal",
+            ),
+            pytest.param(
+                False,
+                [_make_sse_response([_make_sse_event("", event_id="")])],
+                1,
+                pytest.raises(RuntimeError, match="ended"),
+                id="empty-id-resets-cursor",
             ),
         ],
     )
-    async def test_interrupted_post_has_own_cursor(self, mock_http, modern, expected):
+    async def test_interrupted_post_has_own_cursor(
+        self, mock_http, modern, interruptions, gets, expected
+    ):
         partial = _make_sse_response([_make_sse_event("", event_id="post", retry=0)])
-        client = _mock_client(mock_http, partial)
-        mock_http.get.return_value = _make_sse_response(
+        done = _make_sse_response(
             [_make_sse_event(json.dumps(_CALL_RESULT), event_id="done")]
         )
+        client = _mock_client(mock_http, partial)
+        mock_http.get.side_effect = [*interruptions, done]
         client._protocol_version = (
             LATEST_MODERN_VERSION if modern else LATEST_HANDSHAKE_VERSION
         )
         client._listener.last_event_id = "listener"
         with expected:
-            result = await client._call("search", {})
-            assert result == _CALL_RESULT["result"]
-            assert mock_http.get.call_args.kwargs["headers"]["Last-Event-ID"] == "post"
+            assert await client._call("search", {}) == _CALL_RESULT["result"]
         assert client._listener.last_event_id == "listener"
-        assert mock_http.get.await_count == (0 if modern else 1)
+        cursors = [
+            c.kwargs["headers"]["Last-Event-ID"] for c in mock_http.get.call_args_list
+        ]
+        assert cursors == ["post"] * gets
+        mock_http.post.assert_awaited_once()
+
+    async def test_resume_stops_when_session_changes(self, mock_http):
+        partial = _make_sse_response([_make_sse_event("", event_id="post", retry=0)])
+        client = _mock_client(mock_http, partial)
+        client._protocol_version = LATEST_HANDSHAKE_VERSION
+
+        async def replace_session(*_args, **_kwargs):
+            client._listener = _SseCursor()
+            raise niquests.ConnectionError("down")
+
+        mock_http.get.side_effect = replace_session
+        with pytest.raises(RuntimeError, match="ended"):
+            await client._call("search", {})
+        mock_http.get.assert_awaited_once()
         mock_http.post.assert_awaited_once()
 
     async def test_call_tool(self, mock_http):
@@ -983,14 +1145,22 @@ class TestMcpStreamable:
             with pytest.raises(RuntimeError, match=expected_match):
                 await client._rpc(cast("_RpcMethod", "bad/method"))
 
-    async def test_404_reinitializes(self, mock_http):
-        """On 404 with active session, re-initializes and retries."""
-        not_found = _make_response({}, status=HTTPStatus.NOT_FOUND)
-        not_found.raise_for_status = MagicMock(side_effect=Exception("404"))
-        client = _legacy_client(mock_http, not_found, *_legacy_replies())
+    @pytest.mark.parametrize(
+        "again, expected",
+        [
+            pytest.param(False, nullcontext(), id="reinitialize"),
+            pytest.param(True, pytest.raises(niquests.HTTPError), id="retry-once"),
+        ],
+    )
+    async def test_404_reinitializes(self, mock_http, again, expected):
+        expired = _make_http_error(HTTPStatus.NOT_FOUND)
+        init, ready, tools = _legacy_replies()
+        init.__aenter__.side_effect = expired.__aexit__.assert_awaited_once
+        retry = _make_http_error(HTTPStatus.NOT_FOUND) if again else tools
+        client = _legacy_client(mock_http, expired, init, ready, retry)
         async with client:
-            result = await client._rpc("tools/list")
-            assert "tools" in result
+            with expected:
+                assert "tools" in await client._rpc("tools/list")
 
     @pytest.mark.parametrize(
         "token, has_auth",
@@ -1013,19 +1183,34 @@ class TestMcpStreamable:
         transport = McpStreamable(url="https://example.com/mcp", token=token)
         assert token not in repr(transport)
 
-    async def test_listen_tracks_last_event_id(self, mock_http):
-        """A resumed listener must send its cursor and tolerate idle connections."""
-        sse_event = _make_sse_event('{"method":"ping"}', event_id="evt-1")
-        first_get = _make_sse_response([sse_event])
-        mock_http.get.side_effect = [first_get, mock_http.get.return_value]
-        client = _legacy_client(mock_http)
-        client._listener.retry_ms = 0  # no delay in tests
-        async with client:
-            # Wait for _listen background task to finish
-            await asyncio.sleep(0.05)
-            assert client._listener.last_event_id == "evt-1"
-        second_call_headers = mock_http.get.call_args_list[1].kwargs["headers"]
-        assert second_call_headers.get("Last-Event-ID") == "evt-1"
+    @pytest.mark.parametrize(
+        "frame, resumed_from",
+        [
+            pytest.param(b"data: \n\n", "42", id="keepalive"),
+            pytest.param(b"id:\ndata: \n\n", None, id="reset"),
+        ],
+    )
+    async def test_listen_tracks_last_event_id(self, mock_http, frame, resumed_from):
+        async def stream():
+            yield frame
+
+        resumed = _make_sse_response([])
+        ext = _SseExtension()
+        ext._response = MagicMock()
+        ext._stream = stream()
+        resumed.extension = ext
+        mock_http.get.side_effect = [
+            _make_sse_response([_make_sse_event("", event_id="42", retry=0)]),
+            resumed,
+            mock_http.get.return_value,
+        ]
+        client = _mock_client(mock_http, mode="legacy")
+        await client._listen()
+        cursors = [
+            c.kwargs["headers"].get("Last-Event-ID")
+            for c in mock_http.get.call_args_list
+        ]
+        assert cursors == [None, "42", resumed_from]
         assert mock_http.get.call_args.kwargs["timeout"].read_timeout is None
 
     async def test_interleaved_sse_resumptions(self, mock_http):
@@ -1128,40 +1313,48 @@ class TestMcpStreamable:
             assert events == [{"progressToken": "t", "progress": 1}]
 
     @pytest.mark.parametrize(
-        "cancel_error",
+        "resume, cancel_error",
         [
-            pytest.param(None, id="cancel-sent"),
-            pytest.param(ConnectionError("down"), id="cancel-send-fails"),
+            pytest.param(False, None, id="cancel-sent"),
+            pytest.param(False, ConnectionError("down"), id="cancel-send-fails"),
+            pytest.param(True, None, id="during-get-backoff"),
         ],
     )
     async def test_cancelled_call_sends_cancel_notification(
-        self, mock_http, cancel_error
+        self, mock_http, resume, cancel_error
     ):
         started = asyncio.Event()
-        client = _legacy_client(mock_http)
-        async with client:
-            cancel_resp = cancel_error or _make_response({})
-            responses = iter([None, cancel_resp])
+        client = _mock_client(mock_http, mode="legacy")
+        client._protocol_version = LATEST_HANDSHAKE_VERSION
 
-            async def post(*_a, **_kw):
-                resp = next(responses)
-                if resp is None:  # tools/call hangs until cancelled
-                    started.set()
-                    await asyncio.Event().wait()
-                if isinstance(resp, Exception):
-                    raise resp
-                return resp
+        async def post(*args, json, **kwargs):
+            if json["method"] == "notifications/cancelled":
+                if cancel_error:
+                    raise cancel_error
+                return _make_response({})
+            if resume:
+                return _make_sse_response(
+                    [_make_sse_event("", event_id="post", retry=0)]
+                )
+            started.set()
+            await asyncio.Event().wait()
 
-            mock_http.post = AsyncMock(side_effect=post)
-            task = asyncio.create_task(client.tools[0].handler({"query": "q"}))
+        async def disconnected(*args, **kwargs):
+            started.set()
+            raise niquests.ConnectionError()
+
+        mock_http.post.side_effect = post
+        mock_http.get.side_effect = disconnected
+        async with asyncio.timeout(3):
+            task = asyncio.create_task(client._call("search", {"query": "q"}))
             await started.wait()
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await task
-        call_body = mock_http.post.call_args_list[0].kwargs["json"]
-        cancel_body = mock_http.post.call_args_list[1].kwargs["json"]
-        assert cancel_body["method"] == "notifications/cancelled"
-        assert cancel_body["params"]["requestId"] == call_body["id"]
+        assert mock_http.get.await_count == int(resume)
+        call, cancel = [c.kwargs["json"] for c in mock_http.post.call_args_list]
+        assert cancel["method"] == "notifications/cancelled"
+        assert cancel["params"]["requestId"] == call["id"]
 
     @pytest.mark.parametrize(
         "reason, expected_params",
@@ -1207,6 +1400,25 @@ class TestMcpStreamable:
             with pytest.raises(RuntimeError, match="tools/list"):
                 await client._refresh_tools()
             assert [tool.name for tool in client.tools] == ["search"]
+
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            pytest.param(_make_response(_jsonrpc_result({})), id="invalid-page"),
+            pytest.param(niquests.ConnectionError("down"), id="connection-error"),
+        ],
+    )
+    async def test_failed_refresh_keeps_pending_call(self, mock_http, caplog, failure):
+        changed = _make_sse_event('{"method":"notifications/tools/list_changed"}')
+        reply = _make_sse_event(json.dumps(_CALL_RESULT))
+        client = _legacy_client(
+            mock_http, _make_sse_response([changed, reply]), failure
+        )
+        async with client:
+            result = await client.tools[0].handler({"query": "q"})
+            assert result == _CALL_RESULT["result"]
+            assert [tool.name for tool in client.tools] == ["search"]
+        assert "tool refresh failed" in caplog.text
 
     async def test_refresh_tools_mutates_in_place(self, mock_http):
         """AgentSession must see refreshed tools through its original list reference."""
@@ -1323,12 +1535,15 @@ class TestMcpStreamable:
                 assert client.token == check_token
 
     async def test_401_async_on_auth(self, mock_http):
+        expired = _make_http_error(HTTPStatus.UNAUTHORIZED)
+
         async def _async_auth(_transport):
+            expired.__aexit__.assert_awaited_once()
             return "async-token"
 
         client = _legacy_client(
             mock_http,
-            _make_response({}, status=HTTPStatus.UNAUTHORIZED),
+            expired,
             _make_response(_jsonrpc_result({"tools": []})),
             on_auth=_async_auth,
         )
