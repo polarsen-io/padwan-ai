@@ -1,3 +1,23 @@
+## 0.21.0 (2026-12-21)
+
+MCP clients now discover tools over HTTP and stdio using the 2026-07-28 protocol, with automatic fallback for older servers.
+
+### Upgrading
+
+- **Stdio environment** — `McpStdio` now inherits the Python MCP SDK’s platform allowlist. Pass any other variables the server needs explicitly, for example `McpStdio(command="my-server", env={"API_KEY": api_key})`. (#218)
+- **Protocol selection** — use `mode="legacy"` if a server needs to start with `initialize`. Both clients expose the negotiated revision through `protocol_version`. (#218)
+
+### MCP
+
+- Both clients follow paginated tool lists and keep the latest catalog when refreshes overlap. HTTP subscriptions reconnect after transient failures and refresh the catalog on acknowledgment. (#218)
+- Streamable HTTP handles JSON and SSE replies, sends negotiated headers and resumes interrupted legacy streams without repeating the tool call. (#218)
+- Tools with an output schema work on a default install. Successful calls must include `structuredContent`. Install `jsonschema` for full validation. (#218)
+
+### Models and dependencies
+
+- Added `gpt-6.3-astra`, `gemini-transcribe-1` and `gemini-transcribe-live-1` to the typed model names and updated Mistral’s Voxtral deprecation dates. (#229)
+- Raised the minimum versions of Niquests to 3.21.5, qh3 to 2.1.1 and urllib3-future to 2.25.910. (#226)
+
 ## 0.20.1 (2026-12-12)
 
 Streamed events now use padwan's JSON backend too.
