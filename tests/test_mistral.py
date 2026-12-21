@@ -1,8 +1,25 @@
+from typing import get_args
+
 import pytest
 
 from padwan_ai.conversation import ChatMessage
 from padwan_ai.errors import LLMError
-from padwan_ai.mistral.client import MistralClient
+from padwan_ai.mistral.client import MISTRAL_MODELS, MistralAudioModel, MistralClient
+
+
+def test_mistral_model_literals_include_stable_drift_additions() -> None:
+    assert {
+        "mistral-5-0-flash",
+        "mistral-5-0-nano",
+        "mistral-5-flash",
+        "mistral-5-nano",
+    } <= MISTRAL_MODELS
+    assert {
+        "voxtral-mini-transcribe-3-1",
+        "voxtral-mini-transcribe-realtime-3-1",
+        "voxtral-mini-tts-3-1",
+        "voxtral-small-transcribe-3-1",
+    } <= set(get_args(MistralAudioModel))
 
 
 def test_prepare_messages_converts_audio_parts():
