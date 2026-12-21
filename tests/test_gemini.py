@@ -1,7 +1,7 @@
 import json
 import re
 from contextlib import nullcontext
-from typing import cast, get_type_hints
+from typing import cast, get_args, get_type_hints
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -42,10 +42,16 @@ from padwan_ai.gemini.models import (
     StreamBody,
     ThinkingConfig,
 )
+from padwan_ai.gemini.realtime import GeminiLiveModel
 
 
 def test_gemini_model_literal_includes_stable_drift_addition() -> None:
     assert "gemini-4-neon" in GEMINI_MODELS
+    assert "gemini-transcribe-1" in GEMINI_MODELS
+
+
+def test_gemini_live_model_literal_includes_stable_drift_addition() -> None:
+    assert "gemini-transcribe-live-1" in get_args(GeminiLiveModel)
 
 
 @pytest.mark.parametrize(

@@ -11,6 +11,7 @@ from niquests.typing import MultiPartFilesType
 from urllib3.util.retry import Retry
 
 from .._base import StandaloneClientMixin, env_api_key, standalone_retry
+from .._json import loads_body as _json_loads_body
 from ..content import _read_audio
 from ..errors import LLMError, Provider
 
@@ -277,12 +278,12 @@ class GradiumClient(StandaloneClientMixin):
         # limit=0 lifts the API's default page size of 100, as the SDK does
         params = {"limit": "0", "include_catalog": str(include_catalog).lower()}
         resp = self._check_resp_status(await self.session.get("voices/", params=params))
-        voices: list[GradiumVoice] = resp.json()
+        voices: list[GradiumVoice] = _json_loads_body(resp.content)
         return voices
 
     async def get_voice(self, voice_id: str) -> GradiumVoice:
         resp = self._check_resp_status(await self.session.get(f"voices/{voice_id}"))
-        voice: GradiumVoice = resp.json()
+        voice: GradiumVoice = _json_loads_body(resp.content)
         return voice
 
     async def clone_voice(
@@ -317,7 +318,9 @@ class GradiumClient(StandaloneClientMixin):
         resp = await self.session.post(
             "voices/", files=cast("MultiPartFilesType", parts)
         )
-        created: dict[str, Any] = self._check_resp_status(resp).json()
+        created: dict[str, Any] = _json_loads_body(
+            self._check_resp_status(resp).content
+        )
         if not (uid := created.get("uid")):
             raise LLMError(
                 "gradium", created.get("error") or "voice creation failed", body=created
@@ -348,7 +351,7 @@ class GradiumClient(StandaloneClientMixin):
         resp = self._check_resp_status(
             await self.session.put(f"voices/{voice_id}", json=body)
         )
-        voice: GradiumVoice = resp.json()
+        voice: GradiumVoice = _json_loads_body(resp.content)
         return voice
 
     async def delete_voice(self, voice_id: str) -> None:

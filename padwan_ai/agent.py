@@ -6,7 +6,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import AbstractContextManager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Literal, Protocol, Self, cast
 
@@ -630,12 +630,7 @@ class AgentSession[T: Answer = Answer]:
         for tool, src in items:
             if src is not None and id(src) in needs_auto:
                 prefix = src.auto_prefix
-                public = McpTool(
-                    name=f"{prefix}__{tool.name}",
-                    description=tool.description,
-                    input_schema=tool.input_schema,
-                    handler=tool.handler,
-                )
+                public = replace(tool, name=f"{prefix}__{tool.name}")
             else:
                 public = tool
             if public.name in dispatch:

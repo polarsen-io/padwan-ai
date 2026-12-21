@@ -752,6 +752,7 @@ async def test_tool_name_collision_handling(
             ],
             auto_prefix_value="src_a",
         )
+        transport_a.tools[0].output_schema = {"type": "string"}
         transport_b = _FakeTransport(
             _tools=[_make_local_tool("search", "b-search")],
             auto_prefix_value="src_b",
@@ -791,6 +792,9 @@ async def test_tool_name_collision_handling(
     await session.send("hi")
     advertised = {t["name"] for t in client.calls[0][1]}
     assert advertised == expected_names
+    if scenario == "auto_prefix_transports":
+        _, dispatch = session._build_round_dispatch()
+        assert dispatch["src_a__search"].output_schema == {"type": "string"}
 
 
 # `_extract_text` regression tests for tool result normalization

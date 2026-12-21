@@ -1,4 +1,5 @@
 import inspect
+import json
 from collections.abc import Callable
 from contextlib import aclosing, nullcontext
 from typing import get_args, get_type_hints
@@ -228,7 +229,7 @@ async def test_transcribe_path(tmp_path, make_resp, kwargs, expected):
 async def test_errors(status, payload, headers, ctx, make_resp):
     resp = make_resp(status, payload, headers)
     if not isinstance(payload, dict):
-        resp.json.side_effect = ValueError("not json")
+        resp.content = b"not json"
         resp.text = payload
     client, _ = _client(resp, voice_id="v")
 
@@ -491,7 +492,7 @@ async def test_multipart_wire_format():
         sent.append(niquests.Request("POST", "https://x/" + url, files=files).prepare())
         resp = MagicMock()
         resp.raise_for_status.return_value = resp
-        resp.json.return_value = TRANSCRIPTION
+        resp.content = json.dumps(TRANSCRIPTION).encode()
         return resp
 
     client._session = MagicMock(post=capture)

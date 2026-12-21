@@ -1,4 +1,5 @@
 import json
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import niquests
@@ -6,8 +7,10 @@ import pytest
 
 from padwan_ai import OpenAIClient
 from padwan_ai.anthropic.client import _check_resp as anthropic_check_resp
+from padwan_ai.elevenlabs.client import ElevenLabsClient
 from padwan_ai.errors import LLMError, TooManyRequestsError
 from padwan_ai.gemini.client import _check_resp as gemini_check_resp
+from padwan_ai.mcp import McpStreamable
 from padwan_ai.openai.client import _check_resp as openai_check_resp
 
 
@@ -29,6 +32,23 @@ def _make_real_resp(status_code: int, body: bytes) -> niquests.Response:
     return resp
 
 
+class _NiquestsJson:
+    """niquests' own JSON backend, orjson whenever it is installed: padwan must not reach it."""
+
+    JSONDecodeError = json.JSONDecodeError
+
+    @staticmethod
+    def loads(*_args, **_kwargs):
+        raise AssertionError("niquests' JSON backend was used")
+
+    dumps = loads
+
+
+@pytest.fixture
+def niquests_json_unused(monkeypatch):
+    monkeypatch.setattr("niquests.models._json", _NiquestsJson)
+
+
 @pytest.fixture(
     params=[
         pytest.param(openai_check_resp, id="openai"),
@@ -40,7 +60,7 @@ def check_resp(request):
     return request.param
 
 
-def test_no_decoder_returns_json(check_resp):
+def test_no_decoder_returns_json(check_resp, niquests_json_unused):
     resp = _make_real_resp(200, b'{"key": "value"}')
     assert check_resp(resp) == {"key": "value"}
 
@@ -122,9 +142,49 @@ def test_http_errors_raise_with_decoder(
         check_fn(resp, decoder=_fake_decoder)
 
 
-async def test_client_json_encoder_forwarded_to_session():
-    def encoder(obj) -> bytes:
-        return b"{}"
+@asynccontextmanager
+async def _client_session(client):
+    async with client:
+        yield client.session
 
-    async with OpenAIClient(api_key="k", json_encoder=encoder) as client:
-        assert client.session.json_encoder is encoder
+
+@asynccontextmanager
+async def _mcp_session():
+    mcp = McpStreamable(url="https://x/mcp")
+    try:
+        yield mcp._http
+    finally:
+        await mcp._http.close()
+
+
+@pytest.mark.parametrize(
+    "open_session, expected",
+    [
+        pytest.param(
+            lambda: _client_session(OpenAIClient(api_key="k")),
+            {"a": 1},
+            id="llm-client",
+        ),
+        pytest.param(
+            lambda: _client_session(
+                OpenAIClient(api_key="k", json_encoder=lambda obj: b'{"custom": true}')
+            ),
+            {"custom": True},
+            id="llm-client-custom-encoder",
+        ),
+        pytest.param(
+            lambda: _client_session(ElevenLabsClient(api_key="k")),
+            {"a": 1},
+            id="standalone-client",
+        ),
+        pytest.param(_mcp_session, {"a": 1}, id="mcp"),
+    ],
+)
+async def test_json_payloads_skip_niquests_backend(
+    open_session, expected, niquests_json_unused
+):
+    async with open_session() as session:
+        req = session.prepare_request(
+            niquests.Request("POST", "https://x/", json={"a": 1})
+        )
+    assert json.loads(req.body) == expected
