@@ -12,6 +12,7 @@ from .headers import HeaderMap, header_map
 from .types import (
     McpTool,
     ProgressEvent,
+    _JsonRpcNotification,
     _JsonRpcReply,
     _JsonRpcRequest,
     _Notification,
@@ -30,12 +31,7 @@ _CANCEL_TIMEOUT_S = 1.0
 
 
 def _sanitize_prefix(s: str) -> str:
-    """Make a string safe for use as a function-name prefix.
-
-    Provider function-name regexes (OpenAI, Gemini, Anthropic) only allow
-    `[a-zA-Z0-9_-]`. Replace anything else with underscore, collapse runs,
-    and never return empty (fall back to ``"mcp"``).
-    """
+    """Sanitize a tool prefix for providers that require ASCII function names."""
     cleaned = re.sub(r"[^a-zA-Z0-9_]+", "_", s).strip("_")
     return cleaned or "mcp"
 
@@ -104,13 +100,7 @@ def _build_tools(
     call_fn: _ToolCaller,
     name_prefix: str | None = None,
 ) -> list[McpTool]:
-    """Build McpTool list from a tools/list result.
-
-    When `name_prefix` is not ``None``, every tool's public name becomes
-    ``f"{name_prefix}__{wire_name}"`` while the handler stays bound to
-    the underlying wire name. Lets a caller expose a transport's tools
-    under a stable namespace without confusing the dispatch path.
-    """
+    """Prefix public names while keeping handlers bound to their wire names."""
     return [
         McpTool(
             name=(
@@ -142,7 +132,6 @@ def _is_request(msg: Mapping[str, Any]) -> bool:
 
 def _reply_to(request: Mapping[str, Any]) -> _JsonRpcReply:
     """Acknowledge pings and reject unsupported server requests."""
-    # we declare no client capabilities, so ping is the only request a server may send
     if request["method"] == "ping":
         return {"jsonrpc": _JSONRPC, "id": request["id"], "result": {}}
     return {
@@ -268,9 +257,15 @@ class _McpClient(ABC):
     ) -> Any: ...
 
     @abstractmethod
+    async def _send(self, msg: _JsonRpcNotification | _JsonRpcReply) -> None: ...
+
     async def _notify(
         self, method: str, params: Mapping[str, Any] | None = None
-    ) -> None: ...
+    ) -> None:
+        payload: _JsonRpcNotification = {"jsonrpc": _JSONRPC, "method": method}
+        if params is not None:
+            payload["params"] = params
+        await self._send(payload)
 
     def _request(
         self, rid: str, method: _RpcMethod, params: Mapping[str, Any] | None

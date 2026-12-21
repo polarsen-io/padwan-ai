@@ -21,7 +21,6 @@ from .._json import (
 )
 from ..logs import log
 from .client import (
-    _JSONRPC,
     _MODERN_VERSION,
     __version__,
     _cancel_on_abort,
@@ -141,17 +140,11 @@ class McpStreamable(_McpClient):
     token: str | None = field(default=None, repr=False)
     on_progress: Callable[[ProgressEvent], Any] | None = None
     on_auth: OnAuth | None = None
-    """Called on HTTP 401 to obtain a fresh token. Receives the transport
-    instance; must return a bearer token string or raise to abort.
-    When ``None`` (default), 401 raises ``RuntimeError``."""
+    """Return a fresh bearer token on HTTP 401, or raise to abort the retry."""
     client_name: str = "padwan-ai"
     client_version: str = __version__
     name_prefix: str | None = None
-    """Optional namespace for this transport's tools. When set, every
-    discovered tool is renamed to ``f"{name_prefix}__{wire_name}"`` so
-    multiple transports can coexist without colliding. Leave as ``None``
-    to use bare wire names; `AgentSession` will fall back to `auto_prefix`
-    if (and only if) it detects a collision at runtime."""
+    """Prefix tool names explicitly, or let AgentSession resolve collisions."""
     mode: Literal["auto", "legacy"] = field(default="auto", kw_only=True)
     _otel_mcp_session_start: float | None = field(
         init=False, default=None, repr=False, compare=False
@@ -176,9 +169,7 @@ class McpStreamable(_McpClient):
 
     @property
     def auto_prefix(self) -> str:
-        """Fallback prefix derived from the URL host (e.g.
-        ``mcp.data.gouv.fr`` → ``mcp_data_gouv_fr``). Only used by
-        `AgentSession` when a collision forces disambiguation."""
+        """Use the URL host to disambiguate tool names."""
         host = urlparse(self.url).hostname or "mcp"
         return _sanitize_prefix(host)
 
@@ -218,10 +209,7 @@ class McpStreamable(_McpClient):
             raise
         finally:
             await self._http.close()
-            # Reset state so the same instance can be re-entered in a
-            # fresh `async with` block. `is_open` must flip back to False
-            # so callers (e.g. AgentSession.__aenter__) treat this as a
-            # brand-new transport on the next entry.
+            # A subsequent context entry starts a new session.
             self._param_headers.clear()
             self._session_id = None
             self._protocol_version = None
@@ -262,10 +250,6 @@ class McpStreamable(_McpClient):
             else None,
         )
 
-    def _dispatch_progress(self, params: ProgressEvent) -> None:
-        if self.on_progress is not None:
-            self.on_progress(params)
-
     async def _on_server_message(self, msg: dict[str, Any]) -> None:
         """Answer a server request, or act on a server notification."""
         method = msg.get("method")
@@ -279,7 +263,8 @@ class McpStreamable(_McpClient):
         elif method == _Notification.TOOLS_CHANGED:
             await self._refresh_tools()
         elif method == _Notification.PROGRESS and msg.get("params"):
-            self._dispatch_progress(msg["params"])
+            if self.on_progress is not None:
+                self.on_progress(msg["params"])
 
     async def _rpc(
         self,
@@ -289,12 +274,7 @@ class McpStreamable(_McpClient):
         _reinit: bool = True,
         _reauth: bool = True,
     ) -> Any:
-        """POST a JSON-RPC request and return the result.
-
-        Handles both JSON and SSE response formats. On 401 with an
-        ``on_auth`` callback, refreshes the token and retries once. On 404
-        with an active session, re-initializes once and retries (per spec).
-        """
+        """Retry once per failure type for expired credentials or a missing session."""
         req_id = uuid.uuid4().hex
         payload = self._request(req_id, method, params)
         async with _cancel_on_abort(self.cancel, req_id, method):
@@ -416,14 +396,6 @@ class McpStreamable(_McpClient):
         # Modern HTTP signals cancellation by closing the request stream.
         if not self._modern:
             await super().cancel(request_id, reason)
-
-    async def _notify(
-        self, method: str, params: Mapping[str, Any] | None = None
-    ) -> None:
-        payload: _JsonRpcNotification = {"jsonrpc": _JSONRPC, "method": method}
-        if params is not None:
-            payload["params"] = params
-        await self._send(payload)
 
     async def _send(self, msg: _JsonRpcNotification | _JsonRpcReply) -> None:
         """POST a message the server answers with 202 and no body."""

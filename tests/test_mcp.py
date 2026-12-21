@@ -502,13 +502,20 @@ def _jsonrpc_result(result: dict) -> dict:
     return {"jsonrpc": "2.0", "id": "1", "result": result}
 
 
-_INIT_RESULT = _jsonrpc_result(
-    {
-        "protocolVersion": "2025-11-25",
-        "capabilities": {},
-        "serverInfo": {"name": "mock", "version": "0.1"},
+def _discover_result(version: str = LATEST_MODERN_VERSION, **capabilities) -> dict:
+    return _jsonrpc_result(
+        {"supportedVersions": [version], "capabilities": capabilities}
+    )
+
+
+def _version_error(requested: str, supported: str) -> dict:
+    error = {
+        "code": -32022,
+        "message": "Unsupported version",
+        "data": {"requested": requested, "supported": [supported]},
     }
-)
+    return {"jsonrpc": "2.0", "id": "1", "error": error}
+
 
 _TOOLS_RESULT = _jsonrpc_result(
     {
@@ -558,12 +565,7 @@ def _make_sse_event(
     event_id: str = "",
     retry: int | None = None,
 ) -> MagicMock:
-    """Build a mock ServerSentEvent.
-
-    Empty `data` represents an SSE keep-alive frame; `event.json()` is
-    wired to raise `ValueError` so the test fails loudly if production
-    code accidentally tries to parse it instead of skipping it.
-    """
+    """Make empty keep-alives fail if accidentally decoded as JSON."""
     ev = MagicMock()
     ev.id = event_id
     ev.retry = retry
@@ -580,32 +582,53 @@ def _make_sse_response(
     status: int = 200,
     session_id: str | None = "sess-123",
 ) -> AsyncMock:
-    """Build a mock response with an SSE extension yielding events then None."""
-    resp = AsyncMock()
-    resp.status_code = status
-    headers: dict[str, str] = {"content-type": "text/event-stream"}
-    if session_id:
-        headers["MCP-Session-Id"] = session_id
-    resp.headers = headers
-    resp.raise_for_status = MagicMock(return_value=resp)
-    ext = MagicMock()
-    ext.closed = False
-    payloads = list(events) + [None]
-    idx = {"i": 0}
+    """Yield each event once, then close the stream."""
+    resp = _make_response({}, status, "text/event-stream", session_id)
+    pending = iter(events)
+    ext = MagicMock(closed=False)
 
-    async def _next(**_kw):
-        if idx["i"] < len(payloads):
-            val = payloads[idx["i"]]
-            idx["i"] += 1
-            if val is None:
-                ext.closed = True
-            return val
-        ext.closed = True
-        return None
+    async def receive():
+        event = next(pending, None)
+        ext.closed = event is None
+        return event
 
-    ext.next_payload = _next
+    ext.next_payload = receive
     resp.extension = ext
     return resp
+
+
+def _mock_client(http: AsyncMock, *responses: AsyncMock, **options) -> McpStreamable:
+    client = McpStreamable(url="https://example.com/mcp", **options)
+    http.post = AsyncMock(side_effect=responses)
+    client._http = http
+    return client
+
+
+def _legacy_replies(
+    *,
+    version: str = LATEST_HANDSHAKE_VERSION,
+    session_id: str | None = "sess-123",
+    tools: AsyncMock | None = None,
+) -> tuple[AsyncMock, AsyncMock, AsyncMock]:
+    """Build fresh replies for initialize, initialized and the initial tools/list."""
+    init = _jsonrpc_result(
+        {
+            "protocolVersion": version,
+            "capabilities": {},
+            "serverInfo": {"name": "mock", "version": "0.1"},
+        }
+    )
+    return (
+        _make_response(init, session_id=session_id),
+        _make_response({}, session_id=session_id),
+        tools
+        if tools is not None
+        else _make_response(_TOOLS_RESULT, session_id=session_id),
+    )
+
+
+def _legacy_client(http: AsyncMock, *responses: AsyncMock, **options) -> McpStreamable:
+    return _mock_client(http, *_legacy_replies(), *responses, mode="legacy", **options)
 
 
 class TestMcpStreamable:
@@ -618,14 +641,10 @@ class TestMcpStreamable:
         session = AsyncMock(spec_set=["post", "get", "delete", "close"])
         session.close = AsyncMock()
         session.delete = AsyncMock()
-        # GET for _listen returns 405 (no SSE listener)
-        listen_resp = AsyncMock()
-        listen_resp.status_code = HTTPStatus.METHOD_NOT_ALLOWED
-        session.get = AsyncMock(return_value=listen_resp)
+        session.get = AsyncMock(
+            return_value=_make_response({}, HTTPStatus.METHOD_NOT_ALLOWED)
+        )
         return session
-
-    def _setup_post_responses(self, mock_http, *responses):
-        mock_http.post = AsyncMock(side_effect=list(responses))
 
     @pytest.mark.parametrize(
         "json_response, suffix",
@@ -662,24 +681,13 @@ class TestMcpStreamable:
             ),
             pytest.param({}, 400, nullcontext(), id="legacy-http-rejection"),
             pytest.param(
-                _jsonrpc_result(
-                    {"supportedVersions": ["2025-11-25"], "capabilities": {}}
-                ),
+                _discover_result(LATEST_HANDSHAKE_VERSION),
                 200,
                 nullcontext(),
                 id="legacy-only",
             ),
             pytest.param(
-                {
-                    "error": {
-                        "code": -32022,
-                        "message": "version",
-                        "data": {
-                            "requested": LATEST_MODERN_VERSION,
-                            "supported": ["2099-01-01"],
-                        },
-                    }
-                },
+                _version_error(LATEST_MODERN_VERSION, "2099-01-01"),
                 400,
                 pytest.raises(RuntimeError, match="-32022"),
                 id="incompatible",
@@ -687,15 +695,11 @@ class TestMcpStreamable:
         ],
     )
     async def test_auto_negotiation(self, mock_http, probe, status, expected):
-        self._setup_post_responses(
+        client = _mock_client(
             mock_http,
             _make_response(probe, status=status, session_id=None),
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
+            *_legacy_replies(),
         )
-        client = McpStreamable(url="https://example.com/mcp")
-        client._http = mock_http
         with expected:
             async with client:
                 assert client.protocol_version == LATEST_HANDSHAKE_VERSION
@@ -715,29 +719,14 @@ class TestMcpStreamable:
         [pytest.param(False, id="probe"), pytest.param(True, id="late-discovery")],
     )
     async def test_discovery_retries_mutual_version(self, mock_http, legacy_first):
-        rejected = {
-            "id": "1",
-            "error": {
-                "code": -32022,
-                "message": "Unsupported version",
-                "data": {
-                    "requested": "2025-11-25",
-                    "supported": [LATEST_MODERN_VERSION],
-                },
-            },
-        }
-        modern = _jsonrpc_result(
-            {"supportedVersions": [LATEST_MODERN_VERSION], "capabilities": {}}
-        )
-        self._setup_post_responses(
+        rejected = _version_error(LATEST_HANDSHAKE_VERSION, LATEST_MODERN_VERSION)
+        client = _mock_client(
             mock_http,
             *([_make_response({}, status=400)] if legacy_first else []),
             _make_response(rejected, status=400),
-            _make_response(modern),
+            _make_response(_discover_result()),
             _make_response(_TOOLS_RESULT),
         )
-        client = McpStreamable(url="https://example.com/mcp")
-        client._http = mock_http
         async with client:
             assert client.protocol_version == LATEST_MODERN_VERSION
         methods = [c.kwargs["json"]["method"] for c in mock_http.post.call_args_list]
@@ -792,12 +781,6 @@ class TestMcpStreamable:
                 assert request.url == _to_sse_url(target)
 
     async def test_modern_subscription_refresh_and_cleanup(self, mock_http):
-        discover = _jsonrpc_result(
-            {
-                "supportedVersions": [LATEST_MODERN_VERSION],
-                "capabilities": {"tools": {"listChanged": True}},
-            }
-        )
         refreshed = asyncio.Event()
         changed = _make_sse_event('{"method":"notifications/tools/list_changed"}')
         subscription = _make_sse_response([])
@@ -810,15 +793,13 @@ class TestMcpStreamable:
             await asyncio.Event().wait()
 
         subscription.extension.next_payload = receive
-        self._setup_post_responses(
+        client = _mock_client(
             mock_http,
-            _make_response(discover),
+            _make_response(_discover_result(tools={"listChanged": True})),
             _make_response(_TOOLS_RESULT),
             subscription,
             _make_response(_jsonrpc_result({"tools": []})),
         )
-        client = McpStreamable(url="https://example.com/mcp")
-        client._http = mock_http
         async with asyncio.timeout(3), client:
             tools = client.tools
             await refreshed.wait()
@@ -836,12 +817,6 @@ class TestMcpStreamable:
         mock_http.delete.assert_not_awaited()
 
     async def test_stateless_header_mapping(self, mock_http):
-        discover = _jsonrpc_result(
-            {
-                "supportedVersions": [LATEST_MODERN_VERSION],
-                "capabilities": {"tools": {}},
-            }
-        )
         definitions = _jsonrpc_result(
             {
                 "tools": [
@@ -861,14 +836,12 @@ class TestMcpStreamable:
                 ]
             }
         )
-        self._setup_post_responses(
+        client = _mock_client(
             mock_http,
-            _make_response(discover),
+            _make_response(_discover_result(tools={})),
             _make_response(definitions),
             _make_response(_CALL_RESULT),
         )
-        client = McpStreamable(url="https://example.com/mcp")
-        client._http = mock_http
         async with client:
             assert [t.name for t in client.tools] == ["echo"]
             await client.tools[0].handler({"x": "Paris"})
@@ -891,12 +864,10 @@ class TestMcpStreamable:
     )
     async def test_interrupted_post_has_own_cursor(self, mock_http, modern, expected):
         partial = _make_sse_response([_make_sse_event("", event_id="post", retry=0)])
-        self._setup_post_responses(mock_http, partial)
+        client = _mock_client(mock_http, partial)
         mock_http.get.return_value = _make_sse_response(
             [_make_sse_event(json.dumps(_CALL_RESULT), event_id="done")]
         )
-        client = McpStreamable(url="https://example.com/mcp")
-        client._http = mock_http
         client._protocol_version = (
             LATEST_MODERN_VERSION if modern else LATEST_HANDSHAKE_VERSION
         )
@@ -910,15 +881,7 @@ class TestMcpStreamable:
         mock_http.post.assert_awaited_once()
 
     async def test_call_tool(self, mock_http):
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-            _make_response(_CALL_RESULT),  # tools/call
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        client = _legacy_client(mock_http, _make_response(_CALL_RESULT))
         async with client:
             assert len(client.tools) == 1
             tool = client.tools[0]
@@ -929,34 +892,24 @@ class TestMcpStreamable:
             assert result["content"][0]["text"] == "found it"
 
     @pytest.mark.parametrize(
-        "session_id, expected_header_value",
+        "session_id",
         [
-            pytest.param("abc-123", "abc-123", id="session_id_captured"),
-            pytest.param(None, None, id="no_session_id"),
+            pytest.param("abc-123", id="session_id_captured"),
+            pytest.param(None, id="no_session_id"),
         ],
     )
-    async def test_session_id_state(
-        self,
-        mock_http,
-        session_id,
-        expected_header_value,
-    ):
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT, session_id=session_id),
-            _make_response({}, session_id=session_id),
-            _make_response(_TOOLS_RESULT, session_id=session_id),
+    async def test_session_id_state(self, mock_http, session_id):
+        client = _mock_client(
+            mock_http, *_legacy_replies(session_id=session_id), mode="legacy"
         )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
         async with client:
             assert client._session_id == session_id
             headers = client._headers()
             assert headers["MCP-Protocol-Version"] == "2025-11-25"
-            if expected_header_value is None:
+            if session_id is None:
                 assert "MCP-Session-Id" not in headers
             else:
-                assert headers["MCP-Session-Id"] == expected_header_value
+                assert headers["MCP-Session-Id"] == session_id
 
     @pytest.mark.parametrize(
         "server_version",
@@ -966,17 +919,9 @@ class TestMcpStreamable:
         ],
     )
     async def test_protocol_version_header(self, mock_http, server_version):
-        init = _jsonrpc_result(
-            {**_INIT_RESULT["result"], "protocolVersion": server_version}
+        client = _mock_client(
+            mock_http, *_legacy_replies(version=server_version), mode="legacy"
         )
-        self._setup_post_responses(
-            mock_http,
-            _make_response(init),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
         async with client:
             pass
         sent = [
@@ -1033,15 +978,7 @@ class TestMcpStreamable:
         ],
     )
     async def test_rpc_failures_raise(self, mock_http, error_resp, expected_match):
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-            error_resp,
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        client = _legacy_client(mock_http, error_resp)
         async with client:
             with pytest.raises(RuntimeError, match=expected_match):
                 await client._rpc(cast("_RpcMethod", "bad/method"))
@@ -1050,18 +987,7 @@ class TestMcpStreamable:
         """On 404 with active session, re-initializes and retries."""
         not_found = _make_response({}, status=HTTPStatus.NOT_FOUND)
         not_found.raise_for_status = MagicMock(side_effect=Exception("404"))
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-            not_found,  # first attempt → 404
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        client = _legacy_client(mock_http, not_found, *_legacy_replies())
         async with client:
             result = await client._rpc("tools/list")
             assert "tools" in result
@@ -1074,16 +1000,7 @@ class TestMcpStreamable:
         ],
     )
     async def test_bearer_token(self, mock_http, token, has_auth):
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-        )
-        client = McpStreamable(
-            mode="legacy", url="https://example.com/mcp", token=token
-        )
-        client._http = mock_http
+        client = _legacy_client(mock_http, token=token)
         async with client:
             headers = client._headers()
             if has_auth:
@@ -1097,42 +1014,25 @@ class TestMcpStreamable:
         assert token not in repr(transport)
 
     async def test_listen_tracks_last_event_id(self, mock_http):
-        """_listen sends Last-Event-ID on reconnect and never sets a read timeout
-        (regression: the 30 s default counted every quiet spell as a failure)."""
+        """A resumed listener must send its cursor and tolerate idle connections."""
         sse_event = _make_sse_event('{"method":"ping"}', event_id="evt-1")
         first_get = _make_sse_response([sse_event])
-        second_get = AsyncMock()
-        second_get.status_code = HTTPStatus.METHOD_NOT_ALLOWED
-        mock_http.get = AsyncMock(side_effect=[first_get, second_get])
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        mock_http.get.side_effect = [first_get, mock_http.get.return_value]
+        client = _legacy_client(mock_http)
         client._listener.retry_ms = 0  # no delay in tests
         async with client:
             # Wait for _listen background task to finish
             await asyncio.sleep(0.05)
             assert client._listener.last_event_id == "evt-1"
-        # Second GET call should have Last-Event-ID header
-        second_call_headers = mock_http.get.call_args_list[1].kwargs.get(
-            "headers",
-            mock_http.get.call_args_list[1][1]
-            if len(mock_http.get.call_args_list[1]) > 1
-            else {},
-        )
+        second_call_headers = mock_http.get.call_args_list[1].kwargs["headers"]
         assert second_call_headers.get("Last-Event-ID") == "evt-1"
         assert mock_http.get.call_args.kwargs["timeout"].read_timeout is None
 
     async def test_interleaved_sse_resumptions(self, mock_http):
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
-        client._protocol_version = LATEST_HANDSHAKE_VERSION
         listener = _make_sse_response([_make_sse_event("", event_id="get", retry=0)])
         partial = _make_sse_response([_make_sse_event("", event_id="post", retry=0)])
+        client = _mock_client(mock_http, partial, mode="legacy")
+        client._protocol_version = LATEST_HANDSHAKE_VERSION
         result = _make_sse_response([_make_sse_event(json.dumps(_CALL_RESULT))])
         stop = _make_response({}, status=HTTPStatus.METHOD_NOT_ALLOWED)
         streams = {None: listener, "post": result, "get": stop}
@@ -1141,7 +1041,6 @@ class TestMcpStreamable:
             return streams[headers.get("Last-Event-ID")]
 
         mock_http.get.side_effect = resume
-        self._setup_post_responses(mock_http, partial)
         async with asyncio.timeout(3), asyncio.TaskGroup() as group:
             group.create_task(client._listen())
             call = group.create_task(client._call("search", {}))
@@ -1155,110 +1054,43 @@ class TestMcpStreamable:
         """_listen updates _retry_ms from SSE retry field."""
         sse_event = _make_sse_event('{"method":"ping"}', retry=5000)
         get_resp = _make_sse_response([sse_event])
-        stop_resp = AsyncMock()
-        stop_resp.status_code = HTTPStatus.METHOD_NOT_ALLOWED
-        mock_http.get = AsyncMock(side_effect=[get_resp, stop_resp])
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        mock_http.get.side_effect = [get_resp, mock_http.get.return_value]
+        client = _legacy_client(mock_http)
         client._listener.retry_ms = 0
         async with client:
             await asyncio.sleep(0.05)
             assert client._listener.retry_ms == 5000
 
     async def test_listen_skips_sse_keepalives(self, mock_http, caplog):
-        """Empty `data:` SSE frames are keep-alives, not malformed JSON.
-
-        Regression: `_listen()` used to call `event.json()` unconditionally
-        and only catch `ValueError` afterwards, logging every keep-alive
-        as `MCP: ignoring malformed SSE event:` — flooding the chat UI
-        on servers like https://mcp.data.gouv.fr/mcp that emit them
-        every few seconds.
-        """
+        """An empty SSE keep-alive must not produce a malformed JSON warning."""
         keepalive = _make_sse_event("")
         real = _make_sse_event('{"method":"ping"}')
         get_resp = _make_sse_response([keepalive, real])
-        stop_resp = AsyncMock()
-        stop_resp.status_code = HTTPStatus.METHOD_NOT_ALLOWED
-        mock_http.get = AsyncMock(side_effect=[get_resp, stop_resp])
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        mock_http.get.side_effect = [get_resp, mock_http.get.return_value]
+        client = _legacy_client(mock_http)
         client._listener.retry_ms = 0
         with caplog.at_level("WARNING", logger="padwan_ai"):
             async with client:
                 await asyncio.sleep(0.05)
-        # The keep-alive must NOT have triggered event.json() at all,
-        # and must NOT have produced a "malformed SSE event" warning.
         keepalive.json.assert_not_called()
         assert not any(
             "malformed SSE event" in rec.message for rec in caplog.records
         ), [rec.message for rec in caplog.records]
 
     async def test_read_sse_response_skips_keepalives(self, mock_http):
-        """Same fix on the foreground RPC channel.
-
-        Regression: `_read_sse_response` called `event.json()` with no
-        error handling at all, so a stray keep-alive arriving between
-        notifications and the actual JSON-RPC reply would crash the RPC.
-        """
+        """An empty SSE frame before a tools/list reply must not break discovery."""
         keepalive = _make_sse_event("")
-        rpc_reply = _make_sse_event(
-            json.dumps({"jsonrpc": "2.0", "id": "1", "result": {"tools": []}})
-        )
-        sse_resp = AsyncMock()
-        sse_resp.status_code = 200
-        sse_resp.headers = {
-            "content-type": "text/event-stream",
-            "MCP-Session-Id": "sess-1",
-        }
-        sse_resp.raise_for_status = MagicMock(return_value=sse_resp)
-        ext = MagicMock()
-        ext.closed = False
-        payloads = [keepalive, rpc_reply, None]
-        idx = {"i": 0}
-
-        async def _next(**_kw):
-            if idx["i"] < len(payloads):
-                val = payloads[idx["i"]]
-                idx["i"] += 1
-                if val is None:
-                    ext.closed = True
-                return val
-            ext.closed = True
-            return None
-
-        ext.next_payload = _next
-        sse_resp.extension = ext
-
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            sse_resp,  # the tools/list call returns SSE with a keep-alive
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        rpc_reply = _make_sse_event(json.dumps(_TOOLS_RESULT))
+        tools = _make_sse_response([keepalive, rpc_reply])
+        client = _mock_client(mock_http, *_legacy_replies(tools=tools), mode="legacy")
         async with client:
-            pass  # _refresh_tools (called from __aenter__) drives _read_sse_response
-        # No exception means the keep-alive was skipped before json().
+            assert client.tools[0].name == "search"
         keepalive.json.assert_not_called()
 
     async def test_listen_stops_after_max_retries(self, mock_http, caplog):
         """_listen gives up after _MAX_LISTEN_RETRIES consecutive failures."""
         mock_http.get = AsyncMock(side_effect=ConnectionError("down"))
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        client = _mock_client(mock_http, mode="legacy")
         client._listener.retry_ms = 0
         # Run _listen directly (not via __aenter__)
         await client._listen()
@@ -1281,20 +1113,12 @@ class TestMcpStreamable:
                 }
             )
         )
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-            _make_sse_response([progress, _make_sse_event(json.dumps(_CALL_RESULT))]),
-        )
         events: list[ProgressEvent] = []
-        client = McpStreamable(
-            mode="legacy",
-            url="https://example.com/mcp",
+        client = _legacy_client(
+            mock_http,
+            _make_sse_response([progress, _make_sse_event(json.dumps(_CALL_RESULT))]),
             on_progress=events.append if with_callback else None,
         )
-        client._http = mock_http
         async with client:
             await client.tools[0].handler({"query": "q"})
         params = mock_http.post.call_args_list[3].kwargs["json"]["params"]
@@ -1314,14 +1138,7 @@ class TestMcpStreamable:
         self, mock_http, cancel_error
     ):
         started = asyncio.Event()
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        client = _legacy_client(mock_http)
         async with client:
             cancel_resp = cancel_error or _make_response({})
             responses = iter([None, cancel_resp])
@@ -1362,21 +1179,10 @@ class TestMcpStreamable:
         ],
     )
     async def test_cancel(self, mock_http, reason, expected_params):
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-            _make_response({}),  # cancel response
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        client = _legacy_client(mock_http, _make_response({}))
         async with client:
             await client.cancel("req-42", reason=reason)
-        cancel_call = mock_http.post.call_args_list[3]
-        body = cancel_call.kwargs.get(
-            "json", cancel_call[1].get("json") if len(cancel_call) > 1 else None
-        )
+        body = mock_http.post.call_args_list[3].kwargs["json"]
         assert body["method"] == "notifications/cancelled"
         assert body["params"] == expected_params
         assert "id" not in body  # notification, not request
@@ -1390,30 +1196,20 @@ class TestMcpStreamable:
         ],
     )
     async def test_failed_page_keeps_previous_catalog(self, mock_http, bad_page):
-        self._setup_post_responses(
+        client = _legacy_client(
             mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
             _make_response(
                 _jsonrpc_result({"tools": [{"name": "new"}], "nextCursor": "again"})
             ),
             _make_response(_jsonrpc_result(bad_page)),
         )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
         async with client:
             with pytest.raises(RuntimeError, match="tools/list"):
                 await client._refresh_tools()
             assert [tool.name for tool in client.tools] == ["search"]
 
     async def test_refresh_tools_mutates_in_place(self, mock_http):
-        """External references to mcp.tools must survive a refresh.
-
-        Regression: `self._tools = _build_tools(...)` broke references held
-        by callers (e.g. `AgentSession(mcp_tools=mcp.tools)`) because a
-        fresh list object replaced the one they were pointing at.
-        """
+        """AgentSession must see refreshed tools through its original list reference."""
         new_tools_result = _jsonrpc_result(
             {
                 "tools": [
@@ -1425,15 +1221,7 @@ class TestMcpStreamable:
                 ],
             }
         )
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),  # initial: `search`
-            _make_response(new_tools_result),  # refresh: `new_tool`
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        client = _legacy_client(mock_http, _make_response(new_tools_result))
         async with client:
             tools_ref = client.tools  # reference captured before refresh
             assert [t.name for t in tools_ref] == ["search"]
@@ -1442,65 +1230,27 @@ class TestMcpStreamable:
             assert [t.name for t in tools_ref] == ["new_tool"]
 
     async def test_ping(self, mock_http):
-        self._setup_post_responses(
-            mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-            _make_response(_jsonrpc_result({})),  # ping response
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        client = _legacy_client(mock_http, _make_response(_jsonrpc_result({})))
         async with client:
             await client.ping()
-        ping_call = mock_http.post.call_args_list[3]
-        body = ping_call.kwargs.get(
-            "json", ping_call[1].get("json") if len(ping_call) > 1 else None
-        )
+        body = mock_http.post.call_args_list[3].kwargs["json"]
         assert body["method"] == "ping"
 
     async def test_reentry_after_exit(self, mock_http):
-        """Regression: `__aexit__` left `_bg_task`/`_session_id` populated, so
-        `is_open` stayed True after the first exit. That broke two things:
-        re-using the same instance in a second `async with` raised
-        "already open", and passing the post-exit instance into
-        `AgentSession` (which checks `is_open`) made the session skip
-        re-initialization and then fail on the first tool call because
-        `_http` had already been closed.
-        """
-        self._setup_post_responses(
-            mock_http,
-            # First entry: init + initialized notify + tools/list
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-            # Second entry: same handshake again
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
-        )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
+        """Closing a session must allow the same client to reconnect."""
+        client = _legacy_client(mock_http, *_legacy_replies())
         async with client:
             assert client.is_open
         assert not client.is_open
         assert client._bg_task is None
         assert client._session_id is None
-        # And it must be re-enterable, with a fresh _http underneath.
-        client._http = mock_http  # would have been recreated on exit
+        client._http = mock_http
         async with client:
             assert client.is_open
         assert not client.is_open
 
     async def test_aenter_cleans_up_on_failed_refresh_tools(self, mock_http):
-        """Regression: if `_initialize` succeeds but `_refresh_tools` raises
-        (e.g. server returns a JSON-RPC error on `tools/list`), the
-        transport used to leak: `_session_id` stayed populated, the HTTP
-        session stayed open, and `is_open` stayed False but the next
-        retry would carry a stale session id into a new `_initialize`.
-        Now `__aenter__` runs the cleanup path before re-raising.
-        """
-        # init succeeds, initialized notification succeeds, tools/list fails
+        """A failed first tools/list must release the negotiated session."""
         broken_tools_resp = _make_response(
             {
                 "jsonrpc": "2.0",
@@ -1508,26 +1258,20 @@ class TestMcpStreamable:
                 "error": {"code": -32000, "message": "tools listing broken"},
             }
         )
-        self._setup_post_responses(
+        client = _mock_client(
             mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            broken_tools_resp,
+            *_legacy_replies(tools=broken_tools_resp),
+            mode="legacy",
         )
-        client = McpStreamable(mode="legacy", url="https://example.com/mcp")
-        client._http = mock_http
         original_http = client._http
 
         with pytest.raises(RuntimeError, match="tools listing broken"):
             await client.__aenter__()
 
-        # State must be fully reset — same shape `__aexit__` leaves behind.
         assert client._bg_task is None
         assert client._session_id is None
         assert client._listener.last_event_id is None
         assert not client.is_open
-        # The HTTP session that we partially used must have been replaced
-        # with a fresh one (so a retry doesn't reuse a half-closed one).
         assert client._http is not original_http
 
     @pytest.mark.parametrize(
@@ -1566,18 +1310,12 @@ class TestMcpStreamable:
     async def test_401_recovery(
         self, mock_http, on_auth, extra_responses, expected, check_token
     ):
-        self._setup_post_responses(
+        client = _legacy_client(
             mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
             _make_response({}, status=HTTPStatus.UNAUTHORIZED),
             *extra_responses,
+            on_auth=on_auth,
         )
-        client = McpStreamable(
-            mode="legacy", url="https://example.com/mcp", on_auth=on_auth
-        )
-        client._http = mock_http
         async with client:
             with expected:
                 await client._rpc("tools/list")
@@ -1588,18 +1326,12 @@ class TestMcpStreamable:
         async def _async_auth(_transport):
             return "async-token"
 
-        self._setup_post_responses(
+        client = _legacy_client(
             mock_http,
-            _make_response(_INIT_RESULT),
-            _make_response({}),
-            _make_response(_TOOLS_RESULT),
             _make_response({}, status=HTTPStatus.UNAUTHORIZED),
             _make_response(_jsonrpc_result({"tools": []})),
+            on_auth=_async_auth,
         )
-        client = McpStreamable(
-            mode="legacy", url="https://example.com/mcp", on_auth=_async_auth
-        )
-        client._http = mock_http
         async with client:
             await client._rpc("tools/list")
             assert client.token == "async-token"
@@ -1697,7 +1429,6 @@ class TestMcpStdio:
 
     async def test_cancelled_rpc_sends_cancel_notification(self):
         client = McpStdio(command="anything")
-        client._loop = asyncio.get_running_loop()
         sent: list[dict] = []
 
         async def fake_send(msg):
@@ -1713,10 +1444,9 @@ class TestMcpStdio:
         assert sent[1]["params"]["requestId"] == sent[0]["id"]
         assert not client._pending
 
-    async def test_repr_hides_env(self):
+    def test_repr_hides_env(self):
         secret = "sk-stdio-dummy-0001"
         transport = McpStdio(command="mcp-server", env={"MCP_SECRET": secret})
-        transport._loop = asyncio.get_running_loop()
         assert secret not in repr(transport)
 
     async def test_list_tools_and_tool_defs(self):

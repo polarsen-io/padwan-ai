@@ -8,7 +8,6 @@ from typing import Any, Literal, Self
 from .._json import dumps as _json_dumps, loads as _json_loads
 from ..logs import log
 from .client import (
-    _JSONRPC,
     __version__,
     _cancel_on_abort,
     _cancel_task,
@@ -21,7 +20,6 @@ from .client import (
 from .types import (
     McpTool,
     ProgressEvent,
-    _JsonRpcNotification,
     _JsonRpcOutgoing,
     _Notification,
     _RpcMethod,
@@ -88,8 +86,7 @@ class McpStdio(_McpClient):
     client_name: str = "padwan-ai"
     client_version: str = __version__
     name_prefix: str | None = None
-    """Optional namespace for this transport's tools (see
-    `McpStreamable.name_prefix`)."""
+    """Prefix tool names explicitly, or let AgentSession resolve collisions."""
 
     mode: Literal["auto", "legacy"] = field(default="auto", kw_only=True)
     _otel_mcp_session_start: float | None = field(
@@ -103,36 +100,20 @@ class McpStdio(_McpClient):
     _stderr_task: asyncio.Task[None] | None = field(init=False, default=None)
     _refresh_task: asyncio.Task[None] | None = field(init=False, default=None)
     _refresh_requested: bool = field(init=False, default=False)
-    _loop: asyncio.AbstractEventLoop = field(init=False)
 
     @property
     def auto_prefix(self) -> str:
-        """Fallback prefix derived from `args[0]` if present, otherwise
-        from the command basename. The first arg is usually the actual
-        server identity (script path, npm package name) — much more
-        readable than ``"npx"`` or ``"python"``. Stripped of common
-        suffixes (`.py`, `.js`) and namespace prefixes
-        (e.g. ``@modelcontextprotocol/``)."""
+        """Prefer the script or package name over the launcher command."""
         source = self.args[0] if self.args else self.command
         base = os.path.basename(source)
-        # Drop common script extensions and npm scope prefixes so the
-        # prefix doesn't carry packaging noise into prompts.
-        for suffix in (".py", ".js", ".ts", ".mjs"):
-            if base.endswith(suffix):
-                base = base[: -len(suffix)]
-                break
-        if base.startswith("@") and "/" in base:
-            base = base.split("/", 1)[1]
+        if base.endswith((".py", ".js", ".ts", ".mjs")):
+            base = base.rsplit(".", 1)[0]
         return _sanitize_prefix(base)
 
     @property
     def label(self) -> str:
-        """Human-readable identifier for display; returns the full
-        command line (``command`` plus ``args``) as the caller
-        configured it."""
-        if not self.args:
-            return self.command
-        return f"{self.command} {' '.join(self.args)}"
+        """Show the command and arguments as configured."""
+        return " ".join((self.command, *self.args))
 
     @property
     def is_open(self) -> bool:
@@ -142,7 +123,6 @@ class McpStdio(_McpClient):
     async def __aenter__(self) -> Self:
         if self._process is not None:
             raise RuntimeError("McpStdio is already open; re-entering is not supported")
-        self._loop = asyncio.get_running_loop()
         try:
             self._process = await asyncio.create_subprocess_exec(
                 self.command,
@@ -178,10 +158,6 @@ class McpStdio(_McpClient):
             if not fut.done():
                 fut.set_exception(RuntimeError("MCP stdio connection closed"))
         self._pending.clear()
-        # Reset state so the same instance can be re-entered in a fresh
-        # `async with` block. `is_open` must flip back to False so callers
-        # (e.g. AgentSession.__aenter__) treat this as a brand-new
-        # transport on the next entry.
         self._process = None
         self._reader_task = None
         self._stderr_task = None
@@ -214,12 +190,7 @@ class McpStdio(_McpClient):
         await proc.stdin.drain()
 
     async def _drain_stderr(self) -> None:
-        """Background task that forwards the child process's stderr to logs.
-
-        Stderr is piped so the parent can observe it, but if nothing reads
-        from the pipe the buffer fills (typically ~64 KB) and the child
-        blocks on its next stderr write — wedging the whole session.
-        """
+        """Drain stderr so a full pipe cannot block the server."""
         try:
             stderr = self._process.stderr if self._process else None
             if stderr is None:
@@ -241,24 +212,15 @@ class McpStdio(_McpClient):
         self._next_id += 1
         rid = str(self._next_id)
         payload = self._request(rid, method, params)
-        fut: asyncio.Future[Any] = self._loop.create_future()
+        fut: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
         self._pending[rid] = fut
         try:
             async with _cancel_on_abort(self.cancel, rid, method):
                 await self._send(payload)
                 return await fut
         finally:
-            # Drop the entry on cancel/exception so a late response from the
-            # server doesn't try to resolve a stale (possibly cancelled) future.
+            # Ignore late replies to cancelled requests.
             self._pending.pop(rid, None)
-
-    async def _notify(
-        self, method: str, params: Mapping[str, Any] | None = None
-    ) -> None:
-        payload: _JsonRpcNotification = {"jsonrpc": _JSONRPC, "method": method}
-        if params is not None:
-            payload["params"] = params
-        await self._send(payload)
 
     async def _refresh_on_change(self) -> None:
         """Keep reading stdout while a refresh waits for its own replies."""
