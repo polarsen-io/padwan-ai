@@ -186,7 +186,7 @@ Agent invocations also record dedicated duration, inference-call count, and tool
 - **Embeddings**: every `fetch_embeddings` (OpenAI-compatible clients, Gemini, Voyage) emits an `embeddings <model>` span (`gen_ai.operation.name=embeddings`); the model is the one passed to the call, else the client's default. The span carries the semconv embeddings attributes below; input tokens also feed `gen_ai.client.token.usage`.
 - **Batch**: batch operations (`create_batch`, `get_batch`, `list_batches`, `cancel_batch`, and the OpenAI/Grok file helpers) emit a span named after the operation. No model attribute is set — batch requests carry their own per-request models.
 - **Realtime**: a `realtime <model>` span covers the whole `RealtimeClient` session, from connect to close, with connect failures recorded as errors.
-- **MCP**: initialization, tool-list refresh, ping, and direct tool calls emit CLIENT spans, named after `mcp.method.name` (tool calls use `tools/call <name>`). An MCP call dispatched through an agent enriches the existing `execute_tool` span instead of creating a duplicate span.
+- **MCP**: discovery, initialization, tool-list refresh, ping, and direct tool calls emit CLIENT spans, named after `mcp.method.name` (tool calls use `tools/call <name>`). An MCP call dispatched through an agent enriches the existing `execute_tool` span instead of creating a duplicate span.
 
 | Attribute | Example | Notes |
 |-----------|---------|-------|
@@ -195,8 +195,8 @@ Agent invocations also record dedicated duration, inference-call count, and tool
 | `gen_ai.response.model` | `text-embedding-3-small` | OpenAI-shaped responses only |
 | `gen_ai.usage.input_tokens` | `4` | OpenAI-shaped responses only (`prompt_tokens`, else `total_tokens`); Gemini's batch endpoint reports no usage |
 | `mcp.method.name` | `tools/call` | |
-| `mcp.protocol.version` | `2025-06-18` | |
-| `mcp.session.id` | `1f5b…` | HTTP transports, once the server assigns one |
+| `mcp.protocol.version` | `2026-07-28` | Negotiated version after discovery or initialization |
+| `mcp.session.id` | `1f5b…` | Legacy HTTP, once the server assigns one |
 | `network.transport` | `pipe`, `tcp` | `pipe` for stdio servers |
 | `network.protocol.name` | `http` | HTTP transports only |
 | `server.address` / `server.port` | `api.example.com`, `443` | HTTP transports only |
@@ -241,7 +241,7 @@ Detailed status per section of the [GenAI semantic conventions](https://github.c
 | [OpenAI](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/openai.md) | ✅ | `provider.name=openai`; vendor extras `openai.api.type`, `openai.request.service_tier`, `openai.response.service_tier`, `openai.response.system_fingerprint` | The `responses` API type and `fetch_response` operation (client uses chat completions) |
 | [Azure AI Inference](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/azure-ai-inference.md) | — | | Not a padwan-ai provider |
 | [AWS Bedrock](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/aws-bedrock.md) | — | | Not a padwan-ai provider |
-| [MCP](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md) | ✅ | `initialize`, `tools/list`, `ping`, and `tools/call` CLIENT spans; protocol, session, transport, and server attributes; operation and session metrics | JSON-RPC request ids and context propagation; server-side conventions |
+| [MCP](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md) | ✅ | `server/discover`, `initialize`, `tools/list`, `ping`, and `tools/call` CLIENT spans; protocol, session, transport, and server attributes; operation and session metrics | JSON-RPC request ids and context propagation; server-side conventions |
 
 ## Local dev stack
 

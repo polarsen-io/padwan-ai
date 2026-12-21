@@ -45,6 +45,9 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: ./bin/drift/refresh-llms.sh --out drift-report.md
 
+      - name: Verify MCP interoperability with the refreshed SDK
+        run: uv run --frozen --group llms --all-extras pytest --no-cov -q tests/test_mcp*.py
+
       - name: Detect file changes
         id: changes
         run: |
