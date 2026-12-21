@@ -27,7 +27,7 @@
       
       
       <link rel="icon" href="../static/favicon.png">
-      <meta name="generator" content="zensical-0.1.3">
+      <meta name="generator" content="zensical-0.1.6">
     
     
       
@@ -38,7 +38,7 @@
       
         
       
-      <link rel="stylesheet" href="../assets/stylesheets/modern/main.e2cf241e.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.66234c7e.min.css">
       
         
           
@@ -65,7 +65,7 @@
     
       <link rel="stylesheet" href="../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
@@ -797,33 +797,44 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mcpstreamable-dual-channel-architecture" class="md-nav__link">
+  <a href="#streamable-http" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        <code>McpStreamable</code> — dual-channel architecture
+        Streamable HTTP
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Streamable HTTP">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#discovery-and-per-request-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Discovery and per-request metadata
       </span>
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#mcpstreamable-full-lifecycle" class="md-nav__link">
+        
+          <li class="md-nav__item">
+  <a href="#legacy-http-channels" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        <code>McpStreamable</code> — full lifecycle
+        Legacy HTTP channels
       </span>
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="McpStreamable — full lifecycle">
-      <ul class="md-nav__list">
+</li>
         
           <li class="md-nav__item">
-  <a href="#session-recovery-and-cleanup" class="md-nav__link">
+  <a href="#legacy-http-lifecycle" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Session recovery and cleanup
+        Legacy HTTP lifecycle
       </span>
     </span>
   </a>
@@ -841,19 +852,19 @@
   
 </li>
         
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reconnection-with-last-event-id" class="md-nav__link">
+          <li class="md-nav__item">
+  <a href="#legacy-reconnection-with-last-event-id" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Reconnection with <code>Last-Event-ID</code>
+        Legacy reconnection with <code>Last-Event-ID</code>
       </span>
     </span>
   </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -862,6 +873,45 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         <code>McpStdio</code> — single-pipe architecture
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="McpStdio — single-pipe architecture">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#subprocess-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Subprocess environment
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#message-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Message routing
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#requests-from-the-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Requests from the server
       </span>
     </span>
   </a>
@@ -975,20 +1025,24 @@
 
 
 <h1 id="model-context-protocol-mcp">Model Context Protocol (MCP)</h1>
-<p>Padwan AI ships two MCP client transports — <code>McpStreamable</code> (HTTP) and <code>McpStdio</code> (subprocess) — both implementing the <a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/transports">MCP 2025-11-25 spec</a>. They expose the same <code>tools</code> interface, but their internal concurrency models differ in important ways.</p>
+<p><code>McpStreamable</code> connects over HTTP and <code>McpStdio</code> starts a local process. Both discover tools, follow every page of <code>tools/list</code> and refresh the same list in place when the server reports changes.</p>
+<p>By default, both clients try <code>server/discover</code> for <a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning">MCP 2026-07-28</a>. An older server can fall back to the <a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle">legacy handshake</a>. Pass <code>mode="legacy"</code> to start with <code>initialize</code> directly. Read <code>mcp.protocol_version</code> inside the context to see which revision was selected.</p>
 <h2 id="quick-start">Quick start</h2>
+<p>When a tool declares an <code>outputSchema</code> (available as <code>tool.output_schema</code>), successful responses must include <code>structuredContent</code>. Tool errors (<code>isError: true</code>) pass through unchanged.</p>
+<p>Install <code>jsonschema</code> (<code>uv add jsonschema</code>) to check the schema before sending the call and validate the returned content against it. Invalid schemas or results raise <code>RuntimeError</code>. Without the package, Padwan logs a warning on first use of each tool with an output schema and still checks for <code>structuredContent</code>.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">padwan_ai</span><span class="w"> </span><span class="kn">import</span> <span class="n">McpStreamable</span><span class="p">,</span> <span class="n">McpStdio</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="c1"># Streamable HTTP — remote MCP server (with optional bearer token)</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="k">async</span> <span class="k">with</span> <span class="n">McpStreamable</span><span class="p">(</span><span class="n">url</span><span class="o">=</span><span class="s2">"https://mcp.example.com/mcp"</span><span class="p">,</span> <span class="n">token</span><span class="o">=</span><span class="s2">"sk-..."</span><span class="p">)</span> <span class="k">as</span> <span class="n">mcp</span><span class="p">:</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="k">for</span> <span class="n">tool</span> <span class="ow">in</span> <span class="n">mcp</span><span class="o">.</span><span class="n">tools</span><span class="p">:</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>        <span class="nb">print</span><span class="p">(</span><span class="n">tool</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">tool</span><span class="o">.</span><span class="n">description</span><span class="p">)</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">mcp</span><span class="o">.</span><span class="n">tools</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">handler</span><span class="p">({</span><span class="s2">"query"</span><span class="p">:</span> <span class="s2">"test"</span><span class="p">})</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="c1"># Stdio — local subprocess</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="k">async</span> <span class="k">with</span> <span class="n">McpStdio</span><span class="p">(</span><span class="n">command</span><span class="o">=</span><span class="s2">"uvx"</span><span class="p">,</span> <span class="n">args</span><span class="o">=</span><span class="p">[</span><span class="s2">"my-mcp-server"</span><span class="p">])</span> <span class="k">as</span> <span class="n">mcp</span><span class="p">:</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">tool</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">mcp</span><span class="o">.</span><span class="n">tools</span> <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"search"</span><span class="p">)</span>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">tool</span><span class="o">.</span><span class="n">handler</span><span class="p">({</span><span class="s2">"query"</span><span class="p">:</span> <span class="s2">"hello"</span><span class="p">})</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">mcp</span><span class="o">.</span><span class="n">protocol_version</span><span class="p">)</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="k">for</span> <span class="n">tool</span> <span class="ow">in</span> <span class="n">mcp</span><span class="o">.</span><span class="n">tools</span><span class="p">:</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>        <span class="nb">print</span><span class="p">(</span><span class="n">tool</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">tool</span><span class="o">.</span><span class="n">description</span><span class="p">)</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">mcp</span><span class="o">.</span><span class="n">tools</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">handler</span><span class="p">({</span><span class="s2">"query"</span><span class="p">:</span> <span class="s2">"test"</span><span class="p">})</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="c1"># Stdio — local subprocess</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="k">async</span> <span class="k">with</span> <span class="n">McpStdio</span><span class="p">(</span><span class="n">command</span><span class="o">=</span><span class="s2">"uvx"</span><span class="p">,</span> <span class="n">args</span><span class="o">=</span><span class="p">[</span><span class="s2">"my-mcp-server"</span><span class="p">])</span> <span class="k">as</span> <span class="n">mcp</span><span class="p">:</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">tool</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">mcp</span><span class="o">.</span><span class="n">tools</span> <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"search"</span><span class="p">)</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">tool</span><span class="o">.</span><span class="n">handler</span><span class="p">({</span><span class="s2">"query"</span><span class="p">:</span> <span class="s2">"hello"</span><span class="p">})</span>
 </span></code></pre></div>
 <h2 id="feature-comparison">Feature comparison</h2>
 <table>
@@ -1012,8 +1066,8 @@
 </tr>
 <tr>
 <td>Session management</td>
-<td>✅</td>
-<td>—</td>
+<td>Legacy HTTP</td>
+<td>Process lifetime</td>
 </tr>
 <tr>
 <td>SSE streaming</td>
@@ -1021,8 +1075,8 @@
 <td>—</td>
 </tr>
 <tr>
-<td>Reconnectable listener</td>
-<td>✅ (<code>Last-Event-ID</code>)</td>
+<td>Resumption with <code>Last-Event-ID</code></td>
+<td>Legacy HTTP</td>
 <td>—</td>
 </tr>
 <tr>
@@ -1041,9 +1095,19 @@
 <td>✅</td>
 </tr>
 <tr>
+<td>Answers legacy server pings</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Paginated <code>tools/list</code></td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
 <td>Request cancellation</td>
-<td>✅ (<code>cancel()</code>)</td>
-<td>✅ (<code>cancel()</code>)</td>
+<td>Cancel the waiting task</td>
+<td>Cancel the waiting task</td>
 </tr>
 </tbody>
 </table>
@@ -1059,6 +1123,11 @@
 </thead>
 <tbody>
 <tr>
+<td><code>mode</code></td>
+<td><code>"auto"</code></td>
+<td>Use discovery with legacy fallback, or set <code>"legacy"</code> to skip discovery.</td>
+</tr>
+<tr>
 <td><code>url</code></td>
 <td>required</td>
 <td>MCP server endpoint.</td>
@@ -1071,7 +1140,7 @@
 <tr>
 <td><code>on_progress</code></td>
 <td><code>None</code></td>
-<td>Callback for <code>notifications/progress</code>; also makes <code>tools/call</code> send <code>_meta.progressToken</code>.</td>
+<td>Callback for <code>notifications/progress</code>. Also makes <code>tools/call</code> send <code>_meta.progressToken</code>.</td>
 </tr>
 <tr>
 <td><code>on_auth</code></td>
@@ -1081,12 +1150,12 @@
 <tr>
 <td><code>client_name</code> / <code>client_version</code></td>
 <td><code>"padwan-ai"</code> / package version</td>
-<td>Sent as <code>clientInfo</code> in <code>initialize</code>.</td>
+<td>Sent in request metadata or the legacy handshake.</td>
 </tr>
 <tr>
 <td><code>name_prefix</code></td>
 <td><code>None</code></td>
-<td>Namespace for this transport's tools; used by <code>AgentSession</code> to avoid name collisions.</td>
+<td>Namespace for this transport's tools used by <code>AgentSession</code> to avoid name collisions.</td>
 </tr>
 </tbody>
 </table>
@@ -1101,6 +1170,11 @@
 </thead>
 <tbody>
 <tr>
+<td><code>mode</code></td>
+<td><code>"auto"</code></td>
+<td>Use discovery with legacy fallback, or set <code>"legacy"</code> to skip discovery.</td>
+</tr>
+<tr>
 <td><code>command</code></td>
 <td>required</td>
 <td>Executable to spawn.</td>
@@ -1113,7 +1187,7 @@
 <tr>
 <td><code>env</code></td>
 <td><code>None</code></td>
-<td>Subprocess environment. <strong>Replaces the process environment entirely</strong>, it does not merge into it — pass <code>os.environ \| {...}</code> to extend rather than overwrite. <code>None</code> inherits the parent's environment as-is.</td>
+<td>Variables to add to or override in the <a href="#subprocess-environment">inherited environment</a>.</td>
 </tr>
 <tr>
 <td><code>cwd</code></td>
@@ -1137,8 +1211,14 @@
 </tr>
 </tbody>
 </table>
-<h2 id="mcpstreamable-dual-channel-architecture"><code>McpStreamable</code> — dual-channel architecture</h2>
-<p>The streamable HTTP transport runs <strong>two concurrent communication channels</strong> against the same endpoint:</p>
+<h2 id="streamable-http">Streamable HTTP</h2>
+<p>The client allows redirects that preserve the HTTP method and origin, including a same-host upgrade from HTTP to HTTPS on the default ports. It rejects redirects that introduce new credentials. Ordinary requests have a 30-second connect timeout and a five-minute read timeout. The background listener and tool subscription can idle indefinitely.</p>
+<h3 id="discovery-and-per-request-metadata">Discovery and per-request metadata</h3>
+<p>With <code>2026-07-28</code>, each POST carries the protocol version, client info and capabilities in <code>params._meta</code>. HTTP headers identify the version and method. Tool calls also send <code>Mcp-Name</code> and mirror arguments marked with <code>x-mcp-header</code> in <code>Mcp-Param-*</code> headers. Both transports skip tools with invalid header annotations during modern discovery.</p>
+<p>When the server advertises <code>tools.listChanged</code>, the client opens a <a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions">tool subscription</a>. A dropped connection triggers up to five retries with delays of 1, 2, 4, 8 and 16 seconds. The client refreshes its tools when the server acknowledges the subscription, so it picks up changes made while disconnected. A final response ends the subscription. Closing the client cancels pending retries.</p>
+<p>There is no separate GET listener or session DELETE. A call to <code>ping()</code> uses <code>server/discover</code> to check liveness.</p>
+<h3 id="legacy-http-channels">Legacy HTTP channels</h3>
+<p>The legacy client offers <code>2025-11-25</code> in <code>initialize</code>. It accepts that revision, <code>2025-06-18</code>, <code>2025-03-26</code> or <code>2024-11-05</code> and rejects unknown revisions. Subsequent requests carry the negotiated <code>MCP-Protocol-Version</code>.</p>
 <pre class="mermaid"><code>flowchart LR
     subgraph client["McpStreamable client"]
         Caller["User code&lt;br/&gt;tool.handler"]
@@ -1160,12 +1240,9 @@
     Endpoint -.-&gt;|server-pushed notifications| Listen
     Listen -.-&gt;|tools list_changed, refresh| Tools
     Listen -.-&gt;|progress, on_progress callback| Caller</code></pre>
-<p>The <strong>foreground channel</strong> (<code>_rpc</code>) handles request/response: you <code>await tool.handler(...)</code>, it POSTs a JSON-RPC request, gets back either a single JSON response or an SSE stream containing the response. This is what user code interacts with directly.</p>
-<p>The <strong>background channel</strong> (<code>_listen</code>) is a persistent GET against the same <code>/mcp</code> endpoint, opened during <code>__aenter__</code> and torn down in <code>__aexit__</code>. It receives <strong>unsolicited server pushes</strong> — things the server wants to tell you without being asked, like <code>notifications/tools/list_changed</code> (server's tool list changed, we should re-fetch) or out-of-band <code>notifications/progress</code> for long-running operations. It is opened without a read timeout: a quiet stream is normal, and timing it out would count as a listener failure.</p>
-<p>This separation means <strong>the listener can deliver notifications even while you have no in-flight RPC</strong>. Without it, a server that wanted to tell you "my tools changed" would have to wait until you happened to ask for something.</p>
-<p>Notifications aren't limited to the background channel: if a POST's response is itself an SSE stream, <code>_rpc</code> also handles <code>tools/list_changed</code> and <code>progress</code> events that arrive inline before the response.</p>
+<p>A POST returns JSON or an SSE stream. A background GET receives notifications even between calls. Both streams can carry progress, tool changes and <a href="#requests-from-the-server">requests from the server</a>. The listener has no read timeout.</p>
 <p>Setting <code>on_progress</code> makes <code>tools/call</code> send <code>_meta.progressToken</code> with the request, so a spec-compliant server knows to emit <code>notifications/progress</code> for that call. Without <code>on_progress</code>, no token is sent and no progress notifications arrive.</p>
-<h2 id="mcpstreamable-full-lifecycle"><code>McpStreamable</code> — full lifecycle</h2>
+<h3 id="legacy-http-lifecycle">Legacy HTTP lifecycle</h3>
 <pre class="mermaid"><code>sequenceDiagram
     participant App as User code
     participant Client as McpStreamable
@@ -1200,11 +1277,9 @@
     App-&gt;&gt;Client: exit context
     Client-&gt;&gt;Listener: cancel task
     Client-&gt;&gt;Server: close session</code></pre>
-<p>The key thing to notice: the background <code>_listen</code> task is <strong>spawned during <code>__aenter__</code></strong> and lives for the entire duration of the <code>async with</code> block. It runs in parallel with all your RPC calls and can deliver notifications at any moment.</p>
-<h3 id="session-recovery-and-cleanup">Session recovery and cleanup</h3>
-<p>If a request gets HTTP 404 with an active session (the server forgot it), the client re-initializes once and retries the request. On <code>__aexit__</code>, the client sends <code>DELETE</code> to end the session server-side.</p>
+<p>If a request gets HTTP 404 with an active session, the client initializes once more and retries the request. On exit it sends <code>DELETE</code> if the server issued a session ID.</p>
 <h3 id="token-refresh-on-401">Token refresh on 401</h3>
-<p>Set <code>on_auth</code> to recover from expired bearer tokens. This applies to request/response RPCs only (<code>initialize</code>, <code>tools/list</code>, <code>tools/call</code>, <code>ping</code>) — when one returns HTTP 401, the client invokes the callback (sync or async), stores the returned token, and retries the request exactly once. The <code>notifications/initialized</code> POST, <code>cancel()</code>, and the background listener's GET don't call <code>on_auth</code>; a 401 on the listener GET instead burns one of its reconnect attempts.</p>
+<p>Set <code>on_auth</code> to refresh a bearer token when a request returns HTTP 401. The client stores the token returned by the sync or async callback and retries once. Notifications, server replies and the legacy GET listener do not invoke the callback.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">refresh</span><span class="p">(</span><span class="n">transport</span><span class="p">:</span> <span class="n">McpStreamable</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="k">return</span> <span class="k">await</span> <span class="n">oauth</span><span class="o">.</span><span class="n">fetch_token</span><span class="p">(</span><span class="o">...</span><span class="p">)</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
@@ -1213,8 +1288,8 @@
 </span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="o">...</span>
 </span></code></pre></div>
 <p>Without <code>on_auth</code>, a 401 raises <code>RuntimeError</code>.</p>
-<h2 id="reconnection-with-last-event-id">Reconnection with <code>Last-Event-ID</code></h2>
-<p>If the SSE stream drops mid-session, <code>_listen</code> automatically reconnects and tells the server to resume from the last event it successfully processed. This uses the standard SSE <code>Last-Event-ID</code> header.</p>
+<h3 id="legacy-reconnection-with-last-event-id">Legacy reconnection with <code>Last-Event-ID</code></h3>
+<p>Each SSE response has its own cursor. If a legacy tool call loses its stream after receiving an event ID, the client resumes it with GET and <code>Last-Event-ID</code> without repeating the POST. Transient connection failures during resumption count toward the five GET attempts. A keep-alive without an ID preserves the cursor. An empty <code>id:</code> clears it. The listener uses its own cursor. Modern HTTP never replays interrupted tool calls.</p>
 <pre class="mermaid"><code>sequenceDiagram
     participant Listener as _listen task
     participant Server as MCP server
@@ -1230,11 +1305,12 @@
 
     Listener-&gt;&gt;Server: GET /mcp&lt;br/&gt;Last-Event-ID: evt-2
     Server--&gt;&gt;Listener: event id="evt-3"&lt;br/&gt;(resumes after evt-2)</code></pre>
-<p>The retry budget allows up to 5 consecutive failed reconnects (not configurable) before the listener gives up; a clean stream end counts as one retry too, and a successful reconnect resets the counter back to 0. The inter-attempt delay is controlled by the server via the SSE <code>retry:</code> field — if the server sends <code>retry: 5000</code>, the next reconnect waits 5 seconds. The client falls back to <code>_DEFAULT_RETRY_MS = 3000</code> ms otherwise.</p>
-<p>Once the 5 consecutive failures are exhausted, the listener logs a warning and stops. <code>is_open</code> stays <code>True</code> — the transport is still usable for RPCs — but push notifications (progress events, <code>tools/list_changed</code>) no longer arrive.</p>
-<p>If the server returns <code>405 Method Not Allowed</code> on the GET, the listener exits cleanly — that signals "this server doesn't support push notifications," which is allowed by the spec.</p>
+<p>The listener stops on HTTP 405 or after five consecutive failures. It respects the server’s <code>retry</code> delay in milliseconds and defaults to three seconds. Ordinary calls remain available if the listener stops.</p>
 <h2 id="mcpstdio-single-pipe-architecture"><code>McpStdio</code> — single-pipe architecture</h2>
-<p>The stdio transport launches the MCP server as a child process and communicates over its stdin/stdout. There's only one bidirectional pipe (NDJSON-framed), so the concurrency model is different from streamable HTTP:</p>
+<h3 id="subprocess-environment">Subprocess environment</h3>
+<p>The child now inherits only the Python SDK’s platform allowlist. On Unix this includes <code>HOME</code>, <code>LOGNAME</code>, <code>PATH</code>, <code>SHELL</code>, <code>TERM</code> and <code>USER</code>. Windows has its own <a href="https://github.com/modelcontextprotocol/python-sdk/blob/v2.3.0/src/mcp/client/stdio.py#L40-L90">SDK allowlist</a>. Pass any required credentials explicitly, for example <code>env={"MY_API_KEY": token}</code>. These entries override inherited values.</p>
+<h3 id="message-routing">Message routing</h3>
+<p>A single reader assembles newline-delimited JSON across chunks, including responses larger than 64 KiB. It routes server requests before matching replies by ID. When the reader stops, pending calls fail and subsequent calls raise immediately.</p>
 <pre class="mermaid"><code>flowchart LR
     subgraph client["McpStdio parent process"]
         Caller["User code&lt;br/&gt;tool.handler"]
@@ -1256,22 +1332,15 @@
     Reader --&gt;|match id, resolve Future| Pending
     Pending --&gt;|future result| Caller
     Reader --&gt;|notification without id| OnProg</code></pre>
-<p>Because both directions share a single pipe, there's a <strong>single background reader task</strong> parsing NDJSON lines as they arrive. Each outgoing request gets a unique JSON-RPC <code>id</code>, and the reader uses that id to look up the right <code>asyncio.Future</code> and resolve it with the response. Notifications (messages without an <code>id</code>) are dispatched directly to the appropriate handler — <code>tools/list_changed</code> triggers a refresh, <code>progress</code> invokes the user's <code>on_progress</code> callback. Server-initiated requests (e.g. a server <code>ping</code>) and messages with an unrecognized <code>id</code> fall into the same branch as notifications and are silently ignored — the client never answers them.</p>
-<p>Compared to <code>McpStreamable</code>:</p>
-<ul>
-<li><strong>No session management</strong> — the connection is the process lifetime</li>
-<li><strong>No reconnection logic</strong> — if the subprocess dies, the connection is dead, all pending futures get an exception</li>
-<li><strong>No HTTP semantics</strong> — no headers, no auth, no <code>Last-Event-ID</code>. The protocol is just newline-delimited JSON-RPC over pipes</li>
-<li><strong>One reader, many waiters</strong> — the reader is a fan-out point that resolves multiple pending futures from a single byte stream</li>
-</ul>
+<h2 id="requests-from-the-server">Requests from the server</h2>
+<p>Both transports answer legacy <code>ping</code> requests with an empty result. The client advertises no sampling, elicitation or roots support. Unsupported legacy requests receive a JSON-RPC method-not-found error.</p>
 <h2 id="cancellation">Cancellation</h2>
-<p>Both transports support <code>cancel(request_id)</code>, which sends a <code>notifications/cancelled</code> message to the server. The server is expected to abort the in-flight operation and stop sending progress events for it. This is best-effort — the spec doesn't require the server to actually stop, just to acknowledge the request.</p>
-<p><code>cancel(request_id)</code> is low-level: request ids are generated internally (<code>uuid4().hex</code> for <code>McpStreamable</code>, an incrementing counter for <code>McpStdio</code>) and never exposed to callers, so there's no supported way to obtain a <code>request_id</code> to pass it.</p>
-<p>The user-facing way to cancel is to cancel the <code>asyncio.Task</code> that's awaiting <code>tool.handler(...)</code>. The transport catches <code>CancelledError</code>, sends the cancellation notification, and re-raises.</p>
+<p>Cancel the <code>asyncio.Task</code> awaiting <code>tool.handler(...)</code>. Modern HTTP closes the response stream. Stdio and legacy HTTP also send a best-effort <code>notifications/cancelled</code> message for that request before propagating <code>CancelledError</code>. The low-level <code>cancel(request_id)</code> method only sends that notification on transports that support it.</p>
 <h2 id="see-also">See also</h2>
 <ul>
-<li><a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/transports">MCP transports spec</a></li>
-<li><a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle">MCP lifecycle spec</a></li>
+<li><a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http">Streamable HTTP 2026-07-28</a></li>
+<li><a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/transports">Legacy transports</a></li>
+<li><a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle">Legacy lifecycle</a></li>
 <li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events#reconnection_and_last_event_id">MDN — Server-sent events: <code>Last-Event-ID</code></a></li>
 </ul>
 
@@ -1341,7 +1410,7 @@
       <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["navigation.sections","navigation.top","navigation.expand","search.suggest","search.highlight","content.code.copy","toc.integrate"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-      <script src="../assets/javascripts/bundle.9e76c64c.min.js"></script>
+      <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
       
       
         <script src="../javascripts/mermaid.mjs" type="module"></script>

@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../static/favicon.png">
-      <meta name="generator" content="zensical-0.1.3">
+      <meta name="generator" content="zensical-0.1.6">
     
     
       
@@ -36,7 +36,7 @@
       
         
       
-      <link rel="stylesheet" href="../assets/stylesheets/modern/main.e2cf241e.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.66234c7e.min.css">
       
         
           
@@ -63,7 +63,7 @@
     
       <link rel="stylesheet" href="../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
@@ -1245,7 +1245,7 @@
 <li><strong>Embeddings</strong>: every <code>fetch_embeddings</code> (OpenAI-compatible clients, Gemini, Voyage) emits an <code>embeddings &lt;model&gt;</code> span (<code>gen_ai.operation.name=embeddings</code>); the model is the one passed to the call, else the client's default. The span carries the semconv embeddings attributes below; input tokens also feed <code>gen_ai.client.token.usage</code>.</li>
 <li><strong>Batch</strong>: batch operations (<code>create_batch</code>, <code>get_batch</code>, <code>list_batches</code>, <code>cancel_batch</code>, and the OpenAI/Grok file helpers) emit a span named after the operation. No model attribute is set — batch requests carry their own per-request models.</li>
 <li><strong>Realtime</strong>: a <code>realtime &lt;model&gt;</code> span covers the whole <code>RealtimeClient</code> session, from connect to close, with connect failures recorded as errors.</li>
-<li><strong>MCP</strong>: initialization, tool-list refresh, ping, and direct tool calls emit CLIENT spans, named after <code>mcp.method.name</code> (tool calls use <code>tools/call &lt;name&gt;</code>). An MCP call dispatched through an agent enriches the existing <code>execute_tool</code> span instead of creating a duplicate span.</li>
+<li><strong>MCP</strong>: discovery, initialization, tool-list refresh, ping, and direct tool calls emit CLIENT spans, named after <code>mcp.method.name</code> (tool calls use <code>tools/call &lt;name&gt;</code>). An MCP call dispatched through an agent enriches the existing <code>execute_tool</code> span instead of creating a duplicate span.</li>
 </ul>
 <table>
 <thead>
@@ -1283,13 +1283,13 @@
 </tr>
 <tr>
 <td><code>mcp.protocol.version</code></td>
-<td><code>2025-06-18</code></td>
-<td></td>
+<td><code>2026-07-28</code></td>
+<td>Negotiated version after discovery or initialization</td>
 </tr>
 <tr>
 <td><code>mcp.session.id</code></td>
 <td><code>1f5b…</code></td>
-<td>HTTP transports, once the server assigns one</td>
+<td>Legacy HTTP, once the server assigns one</td>
 </tr>
 <tr>
 <td><code>network.transport</code></td>
@@ -1464,7 +1464,7 @@
 <tr>
 <td><a href="https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md">MCP</a></td>
 <td>✅</td>
-<td><code>initialize</code>, <code>tools/list</code>, <code>ping</code>, and <code>tools/call</code> CLIENT spans; protocol, session, transport, and server attributes; operation and session metrics</td>
+<td><code>server/discover</code>, <code>initialize</code>, <code>tools/list</code>, <code>ping</code>, and <code>tools/call</code> CLIENT spans; protocol, session, transport, and server attributes; operation and session metrics</td>
 <td>JSON-RPC request ids and context propagation; server-side conventions</td>
 </tr>
 </tbody>
@@ -1539,7 +1539,7 @@
       <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["navigation.sections","navigation.top","navigation.expand","search.suggest","search.highlight","content.code.copy","toc.integrate"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-      <script src="../assets/javascripts/bundle.9e76c64c.min.js"></script>
+      <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
       
       
         <script src="../javascripts/mermaid.mjs" type="module"></script>
