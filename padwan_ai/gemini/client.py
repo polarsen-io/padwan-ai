@@ -101,8 +101,10 @@ if TYPE_CHECKING:
 GeminiModel = Literal[
     "gemini-4-argon",
     "gemini-4-carbon",
+    "gemini-4-helium",
     "gemini-4-hydrogen",
     "gemini-4-neon",
+    "gemini-helium",
     "gemini-3.1-pro-preview",
     "gemini-3.1-flash-lite",
     "gemini-3.1-flash-lite-preview",
@@ -114,6 +116,7 @@ GeminiModel = Literal[
     "gemini-3.7-flash",
     "gemini-3.8-flash",
     "gemini-nano-banana-2.1",
+    "gemini-nano-banana-3",
     "gemini-3-pro-preview",
     "gemini-3-flash-preview",
     "gemini-2.5-pro",

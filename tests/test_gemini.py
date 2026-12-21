@@ -48,6 +48,9 @@ from padwan_ai.gemini.realtime import GeminiLiveModel
 def test_gemini_model_literal_includes_stable_drift_addition() -> None:
     assert "gemini-4-neon" in GEMINI_MODELS
     assert "gemini-transcribe-1" in GEMINI_MODELS
+    assert "gemini-4-helium" in GEMINI_MODELS
+    assert "gemini-helium" in GEMINI_MODELS
+    assert "gemini-nano-banana-3" in GEMINI_MODELS
 
 
 def test_gemini_live_model_literal_includes_stable_drift_addition() -> None:

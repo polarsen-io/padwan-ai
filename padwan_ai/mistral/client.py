@@ -19,6 +19,10 @@ MistralModel = Literal[
     "mistral-large-latest",
     "mistral-large-4",
     "mistral-large-4-0",
+    "mistral-5-0-flash",
+    "mistral-5-0-nano",
+    "mistral-5-flash",
+    "mistral-5-nano",
     "pixtral-large-latest",
     "mistral-medium-latest",
     "mistral-medium-3-5",
@@ -74,8 +78,12 @@ MistralAudioModel = Literal[
     "voxtral-mini-transcribe-realtime-3-0",
     "voxtral-mini-tts-3",
     "voxtral-mini-tts-3-0",
+    "voxtral-mini-transcribe-3-1",
+    "voxtral-mini-transcribe-realtime-3-1",
+    "voxtral-mini-tts-3-1",
     "voxtral-small-transcribe-3",
     "voxtral-small-transcribe-3-0",
+    "voxtral-small-transcribe-3-1",
 ]
 
 __all__ = (
