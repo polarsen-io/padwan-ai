@@ -73,6 +73,8 @@ async with McpStdio(command="uvx", args=["my-mcp-server"]) as mcp:
 
 ## Streamable HTTP
 
+The client allows redirects that preserve the HTTP method and origin, including a same-host upgrade from HTTP to HTTPS on the default ports. It rejects redirects that introduce new credentials. Ordinary requests have a 30-second connect timeout and a five-minute read timeout. The background listener and tool subscription can idle indefinitely.
+
 ### Discovery and per-request metadata
 
 With `2026-07-28`, each POST carries the protocol version, client info and capabilities in `params._meta`. HTTP headers identify the version and method. Tool calls also send `Mcp-Name` and mirror arguments marked with `x-mcp-header` in `Mcp-Param-*` headers. Both transports skip tools with invalid header annotations during modern discovery.

@@ -9,6 +9,7 @@ from typing import cast, get_args, get_type_hints
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
 import mcp.types as mcp_types
+import niquests
 import pytest
 import uvicorn
 from mcp.server.mcpserver import Context, MCPServer
@@ -628,17 +629,19 @@ class TestMcpStreamable:
         mock_http.post = AsyncMock(side_effect=list(responses))
 
     @pytest.mark.parametrize(
-        "json_response",
+        "json_response, suffix",
         [
-            pytest.param(True, id="json"),
-            pytest.param(False, id="sse"),
+            pytest.param(True, "", id="json"),
+            pytest.param(False, "", id="sse"),
+            pytest.param(False, "/", id="sse-absolute-slash-redirect"),
         ],
     )
-    async def test_official_server(self, json_response: bool):
+    async def test_official_server(self, json_response: bool, suffix: str):
         """Cover #218's unawaited JSON body and rejected SSE notifications."""
         async with (
+            asyncio.timeout(10),
             _serve_http(json_response) as url,
-            McpStreamable(url=url, mode="legacy") as client,
+            McpStreamable(url=url + suffix, mode="legacy") as client,
         ):
             await client.ping()
             add = next(t for t in client.tools if t.name == "add")
@@ -746,6 +749,49 @@ class TestMcpStreamable:
             "tools/list",
         ]
 
+    @pytest.mark.parametrize(
+        "target, code, expected",
+        [
+            pytest.param(
+                "https://mcp.example:443/api", 308, nullcontext(), id="https-upgrade"
+            ),
+            pytest.param(
+                "http://mcp.example:81/api",
+                307,
+                pytest.raises(RuntimeError),
+                id="port-change",
+            ),
+            pytest.param(
+                "http://other.example/api",
+                307,
+                pytest.raises(RuntimeError),
+                id="host-change",
+            ),
+            pytest.param(
+                "http://user@mcp.example/api",
+                307,
+                pytest.raises(RuntimeError),
+                id="userinfo",
+            ),
+            pytest.param(
+                "http://mcp.example/api",
+                302,
+                pytest.raises(RuntimeError),
+                id="post-to-get",
+            ),
+        ],
+    )
+    async def test_redirect_policy(self, target, code, expected):
+        client = McpStreamable(url="http://mcp.example/mcp")
+        response = niquests.Response()
+        response.status_code = code
+        response.url = client._sse_url
+        request = niquests.Request("POST", target).prepare()
+        async with client._http:
+            with expected:
+                client._http.rebuild_method(request, response)
+                assert request.url == _to_sse_url(target)
+
     async def test_modern_subscription_refresh_and_cleanup(self, mock_http):
         discover = _jsonrpc_result(
             {
@@ -762,10 +808,7 @@ class TestMcpStreamable:
             if events:
                 return events.pop()
             refreshed.set()
-            try:
-                await asyncio.Event().wait()
-            except asyncio.CancelledError:
-                return None
+            await asyncio.Event().wait()
 
         subscription.extension.next_payload = receive
         self._setup_post_responses(

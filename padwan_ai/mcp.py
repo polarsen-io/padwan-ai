@@ -26,7 +26,7 @@ import niquests
 from urllib3 import Timeout
 from urllib3.exceptions import ProtocolError
 
-from ._base import to_sse_url as _to_sse_url
+from ._base import _SseExtension, to_sse_url as _to_sse_url
 from ._json import (
     dumps as _json_dumps,
     dumps_bytes as _json_dumps_bytes,
@@ -320,9 +320,6 @@ class _SseCursor:
                     raise
                 return
             if event is None:
-                # urllib3-future can report cancellation as EOF.
-                if (task := asyncio.current_task()) and task.cancelling():
-                    raise asyncio.CancelledError
                 return
             self.last_event_id = event.id or None
             if event.retry is not None and event.retry >= 0:
@@ -649,7 +646,50 @@ class _McpClient(ABC):
         await self._notify(_Notification.CANCELLED, params)
 
 
-# McpStreamable — streamable-HTTP transport
+# Streamable HTTP
+
+
+def _http_url(url: str) -> str:
+    """Compare SSE and HTTP origins using the underlying transport scheme."""
+    scheme, _, rest = url.partition("://")
+    if scheme in ("http", "https"):
+        return url
+    protocol, _, implementation = scheme.partition("+")
+    if (
+        protocol not in _SseExtension.supported_schemes()
+        or implementation != _SseExtension.implementation()
+    ):
+        raise RuntimeError("Unsupported MCP redirect scheme")
+    return f"{_SseExtension.scheme_to_http_scheme(protocol)}://{rest}"
+
+
+class _McpSession(niquests.AsyncSession):
+    """Apply MCP redirect rules to every request, including listener and cleanup."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            json_encoder=_json_dumps_bytes, timeout=Timeout(connect=30, read=300)
+        )
+
+    def should_strip_auth(self, old_url: str, new_url: str) -> bool:
+        return super().should_strip_auth(_http_url(old_url), _http_url(new_url))
+
+    def rebuild_method(
+        self, prepared_request: niquests.PreparedRequest, response: niquests.Response
+    ) -> None:
+        method = prepared_request.method
+        super().rebuild_method(prepared_request, response)
+        source, target = response.url, prepared_request.url
+        if not source or not target or prepared_request.method != method:
+            raise RuntimeError("MCP redirect would change the request method")
+        userinfo = urlparse(target).netloc.rpartition("@")[0]
+        if self.should_strip_auth(source, target) or (
+            userinfo and userinfo != urlparse(source).netloc.rpartition("@")[0]
+        ):
+            raise RuntimeError("MCP redirect would change the origin or credentials")
+        # Absolute HTTP redirects would otherwise lose the SSE extension.
+        if _http_url(source) != source:
+            prepared_request.url = _to_sse_url(_http_url(target))
 
 
 @dataclass
@@ -676,10 +716,7 @@ class McpStreamable(_McpClient):
         init=False, default=None, repr=False, compare=False
     )
     _tools: list[McpTool] = field(init=False, default_factory=list)
-    _http: niquests.AsyncSession = field(
-        init=False,
-        default_factory=lambda: niquests.AsyncSession(json_encoder=_json_dumps_bytes),
-    )
+    _http: niquests.AsyncSession = field(init=False, default_factory=_McpSession)
     _param_headers: dict[str, HeaderMap] = field(
         init=False, default_factory=dict, repr=False
     )
@@ -734,10 +771,7 @@ class McpStreamable(_McpClient):
             await self._stop_listener()
 
             if self._session_id:
-                # Route through the SSE scheme so niquests' `cert_verify`
-                # early-returns — otherwise the not-idle pool triggers a
-                # spurious "TLS verification changed" warning.
-                await self._http.delete(self._sse_url, headers=self._headers())
+                await self._http.delete(self.url, headers=self._headers())
         except Exception:
             log.warning("MCP session cleanup failed", exc_info=True)
             raise
@@ -751,7 +785,7 @@ class McpStreamable(_McpClient):
             self._session_id = None
             self._protocol_version = None
             self._listener = _SseCursor()
-            self._http = niquests.AsyncSession(json_encoder=_json_dumps_bytes)
+            self._http = _McpSession()
 
     def _headers(self, accept: str = "application/json") -> dict[str, str]:
         return _mcp_headers(
