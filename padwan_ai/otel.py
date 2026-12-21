@@ -27,7 +27,8 @@ from .errors import Provider
 from .gemini import GeminiClient
 from .grok import GrokClient
 from .logs import log
-from .mcp import _PROTOCOL_VERSION, McpStdio, McpStreamable
+from .mcp import McpStdio, McpStreamable
+from .mcp.client import _MODERN_VERSION, _PROTOCOL_VERSION
 from .mistral import MistralClient
 from .models import ToolCall, ToolCallFunction, ToolDefinition, UsageToken
 from .openai import OpenAIClient
@@ -329,7 +330,8 @@ def instrument(
         plan.append((mcp_cls, "__aenter__", lambda fn: _wrap_mcp_enter(fn, inst)))
         plan.append((mcp_cls, "__aexit__", lambda fn: _wrap_mcp_exit(fn, inst)))
         for name, method in (
-            ("_initialize", "initialize"),
+            ("_discover", "server/discover"),
+            ("_initialize_legacy", "initialize"),
             ("_refresh_tools", "tools/list"),
             ("ping", "ping"),
             ("_call", "tools/call"),
@@ -1184,7 +1186,9 @@ def _wrap_invoke_agent(original: Any, inst: _Instruments) -> Any:
 
 
 def _mcp_attrs(client: McpStreamable | McpStdio) -> dict[str, Any]:
-    attrs: dict[str, Any] = {"mcp.protocol.version": _PROTOCOL_VERSION}
+    attrs: dict[str, Any] = {}
+    if client.protocol_version is not None:
+        attrs["mcp.protocol.version"] = client.protocol_version
     if isinstance(client, McpStdio):
         attrs["network.transport"] = "pipe"
         return attrs
@@ -1212,7 +1216,15 @@ def _mcp_error(error: BaseException) -> tuple[str, str | None]:
 def _wrap_mcp_operation(original: Any, inst: _Instruments, method: str) -> Any:
     @functools.wraps(original)
     async def wrapper(self: McpStreamable | McpStdio, *args: Any, **kwargs: Any) -> Any:
-        attrs = {**_mcp_attrs(self), "mcp.method.name": method}
+        if method == "ping" and self.protocol_version == _MODERN_VERSION:
+            method_name = "server/discover"
+        else:
+            method_name = method
+        attrs = {**_mcp_attrs(self), "mcp.method.name": method_name}
+        if method_name == "initialize":
+            attrs["mcp.protocol.version"] = _PROTOCOL_VERSION
+        elif method_name == "server/discover":
+            attrs["mcp.protocol.version"] = _MODERN_VERSION
         name = args[0] if method == "tools/call" and args else kwargs.get("name")
         arguments = (
             args[1] if method == "tools/call" and len(args) > 1 else kwargs.get("args")
@@ -1224,7 +1236,7 @@ def _wrap_mcp_operation(original: Any, inst: _Instruments, method: str) -> Any:
         owns_span = active is None
         span = (
             inst.tracer.start_span(
-                f"{method} {name}" if name else method,
+                f"{method_name} {name}" if name else method_name,
                 kind=SpanKind.CLIENT,
                 attributes=attrs,
             )

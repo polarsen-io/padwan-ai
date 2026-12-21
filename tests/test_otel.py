@@ -28,6 +28,7 @@ from padwan_ai._base import RealtimeClientBase
 from padwan_ai._json import dumps as _json_dumps, loads as _json_loads
 from padwan_ai.errors import LLMError, Provider
 from padwan_ai.gemini import GeminiClient, GeminiRealtimeClient
+from padwan_ai.mcp.client import _RpcError
 from padwan_ai.mistral import MistralClient
 from padwan_ai.openai import OpenAIClient
 from padwan_ai.voyage import VoyageClient
@@ -800,9 +801,43 @@ async def test_gemini_live_key_not_recorded_on_otel_spans(
         assert key not in " ".join(rendered)
 
 
+@pytest.mark.parametrize(
+    "probe, expected_methods, expected_version",
+    [
+        pytest.param(
+            {"supportedVersions": ["2026-07-28"], "capabilities": {}},
+            ["server/discover", "server/discover"],
+            "2026-07-28",
+            id="modern",
+        ),
+        pytest.param(
+            _RpcError({"code": -32600, "message": "Unsupported protocol version"}),
+            ["server/discover", "initialize", "ping"],
+            "2025-06-18",
+            id="legacy-fallback",
+        ),
+    ],
+)
+async def test_mcp_negotiation_spans(
+    otel_setup, probe, expected_methods, expected_version
+):
+    """A successful fallback on data.gouv.fr used to emit an error span."""
+    exporter, _ = otel_setup
+    mcp = McpStreamable(url="https://mcp.example.com/mcp")
+    mcp._rpc = AsyncMock(side_effect=[probe, {"protocolVersion": "2025-06-18"}, {}])
+    mcp._notify = AsyncMock()
+    await mcp._initialize()
+    await mcp.ping()
+    spans = exporter.get_finished_spans()
+    assert [span.name for span in spans] == expected_methods
+    assert all(span.status.status_code != StatusCode.ERROR for span in spans)
+    assert (spans[-1].attributes or {})["mcp.protocol.version"] == expected_version
+
+
 async def test_mcp_tool_call_emits_span(otel_setup):
     exporter, reader = otel_setup
     mcp = McpStreamable(url="https://mcp.example.com/mcp")
+    mcp._protocol_version = "2026-07-28"
     mcp._rpc = AsyncMock(return_value={"content": [{"type": "text", "text": "ok"}]})
 
     await mcp._call("search", {"q": "x"})
@@ -811,7 +846,7 @@ async def test_mcp_tool_call_emits_span(otel_setup):
     assert span.name == "tools/call search"
     attrs = dict(span.attributes or {})
     assert attrs["mcp.method.name"] == "tools/call"
-    assert attrs["mcp.protocol.version"]
+    assert attrs["mcp.protocol.version"] == "2026-07-28"
     assert attrs["gen_ai.tool.name"] == "search"
     assert attrs["gen_ai.operation.name"] == "execute_tool"
     assert attrs["network.transport"] == "tcp"
