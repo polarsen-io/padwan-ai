@@ -28,7 +28,7 @@ from padwan_ai._base import RealtimeClientBase
 from padwan_ai._json import dumps as _json_dumps, loads as _json_loads
 from padwan_ai.errors import LLMError, Provider
 from padwan_ai.gemini import GeminiClient, GeminiRealtimeClient
-from padwan_ai.mcp import _RpcError
+from padwan_ai.mcp.client import _RpcError
 from padwan_ai.mistral import MistralClient
 from padwan_ai.openai import OpenAIClient
 from padwan_ai.voyage import VoyageClient

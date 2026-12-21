@@ -27,7 +27,8 @@ from .errors import Provider
 from .gemini import GeminiClient
 from .grok import GrokClient
 from .logs import log
-from .mcp import _MODERN_VERSION, _PROTOCOL_VERSION, McpStdio, McpStreamable
+from .mcp import McpStdio, McpStreamable
+from .mcp.client import _MODERN_VERSION, _PROTOCOL_VERSION
 from .mistral import MistralClient
 from .models import ToolCall, ToolCallFunction, ToolDefinition, UsageToken
 from .openai import OpenAIClient

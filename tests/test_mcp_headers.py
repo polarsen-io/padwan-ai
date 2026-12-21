@@ -9,7 +9,7 @@ from mcp.shared.inbound import (
     x_mcp_header_map,
 )
 
-from padwan_ai._mcp_headers import HeaderMap, header_map, header_value, param_headers
+from padwan_ai.mcp.headers import HeaderMap, header_map, header_value, param_headers
 
 
 def _object(**properties: Any) -> dict[str, Any]:

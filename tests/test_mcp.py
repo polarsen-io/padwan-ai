@@ -16,24 +16,23 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.types.version import LATEST_HANDSHAKE_VERSION, LATEST_MODERN_VERSION
 from pydantic import BaseModel
 
-from padwan_ai.mcp import (
+from padwan_ai._base import to_sse_url as _to_sse_url
+from padwan_ai.mcp import McpStdio, McpStreamable, McpTool, ProgressEvent
+from padwan_ai.mcp.client import (
     _PROTOCOL_VERSION,
-    McpStdio,
-    McpStreamable,
-    McpTool,
-    ProgressEvent,
     _build_tools,
+    _list_tools,
+    _reply_to,
+    _sanitize_prefix,
+)
+from padwan_ai.mcp.types import (
     _JsonRpcError,
     _JsonRpcErrorReply,
     _JsonRpcNotification,
     _JsonRpcRequest,
     _JsonRpcResult,
-    _list_tools,
     _Notification,
-    _reply_to,
     _RpcMethod,
-    _sanitize_prefix,
-    _to_sse_url,
     _ToolCallParams,
 )
 
@@ -615,7 +614,7 @@ class TestMcpStreamable:
         """Patch niquests.AsyncSession so no real HTTP calls are made."""
         ids = MagicMock()
         ids.uuid4.return_value.hex = "1"
-        monkeypatch.setattr("padwan_ai.mcp.uuid", ids)
+        monkeypatch.setattr("padwan_ai.mcp.http.uuid", ids)
         session = AsyncMock(spec_set=["post", "get", "delete", "close"])
         session.close = AsyncMock()
         session.delete = AsyncMock()
@@ -1815,8 +1814,6 @@ class TestMcpStdio:
             original_names = {t.name for t in tools_ref}
 
             # Swap in a fake result to force a difference we can observe.
-            from padwan_ai.mcp import _build_tools
-
             async def fake_refresh() -> None:
                 client._tools[:] = _build_tools(
                     [
