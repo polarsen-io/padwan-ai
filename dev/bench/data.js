@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797999271931,
+  "lastUpdate": 1798085608503,
   "repoUrl": "https://github.com/polarsen-io/padwan-ai",
   "entries": {
     "Import Performance": [
@@ -9287,6 +9287,66 @@ window.BENCHMARK_DATA = {
             "name": "3.15 · padwan_ai.otel",
             "value": 243.19,
             "range": "12.21",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "349688757+polarsen-renovate[bot]@users.noreply.github.com",
+            "name": "polarsen-renovate[bot]",
+            "username": "polarsen-renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b512eb32c336652a1e4cc013793e60b63b43416c",
+          "message": "chore(deps): update softprops/action-gh-release action to v3.1.0 (#235)\n\nCo-authored-by: polarsen-renovate[bot] <349688757+polarsen-renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-24T04:12:31Z",
+          "tree_id": "56895d7507403f3d953df8aa280cae86326b9b93",
+          "url": "https://github.com/polarsen-io/padwan-ai/commit/b512eb32c336652a1e4cc013793e60b63b43416c"
+        },
+        "date": 1798085607094,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "3.13 · padwan_ai (facade)",
+            "value": 239.99,
+            "range": "4.68",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.openai",
+            "value": 248.63,
+            "range": "10.41",
+            "unit": "ms"
+          },
+          {
+            "name": "3.13 · padwan_ai.otel",
+            "value": 264.61,
+            "range": "7.28",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai (facade)",
+            "value": 54.02,
+            "range": "2.03",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.openai",
+            "value": 198.63,
+            "range": "7.97",
+            "unit": "ms"
+          },
+          {
+            "name": "3.15 · padwan_ai.otel",
+            "value": 243.31,
+            "range": "7.15",
             "unit": "ms"
           }
         ]
