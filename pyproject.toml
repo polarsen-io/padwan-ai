@@ -60,7 +60,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
-    "python-dotenv>=1.2.4",
+    "python-dotenv>=1.2.5",
     "ruff>=0.17.8",
 ]
 llms = [
@@ -76,7 +76,7 @@ llms = [
 research = [
     "jupyter>=1.1.1",
     "pandas>=3.1.2",
-    "python-dotenv>=1.2.4",
+    "python-dotenv>=1.2.5",
 ]
 docs = [
     "zensical>=0.1.8",
