@@ -876,15 +876,16 @@ wheels = [
 
 [[package]]
 name = "gradium"
-version = "0.6.5"
+version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
+    { name = "multidict" },
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8d/0e/e81f009bb06c688d3963793b46d9800eafb0b802b210d1b328466c697953/gradium-0.6.5.tar.gz", hash = "sha256:51283725216dc5696f786e8aa25349efac2daf1161dd163c51fcea21a6665172", size = 1332021, upload-time = "2026-11-13T22:19:31.437Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d2/c4/af0d105715fc55261a4c6939e4143f4c3f6e9416503a4a7e5ba18da11c9e/gradium-0.8.0.tar.gz", hash = "sha256:1b4a38a700a4f3ce5baf310de59019eafc046212333ce8ef8fe66a3dcbb25abe", size = 48990, upload-time = "2026-12-29T17:00:43.18Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/60/da/8e8eff545d3d56972bd14dae29872041acdf973dbbd1633908d0d7264815/gradium-0.6.5-py3-none-any.whl", hash = "sha256:477c6d5f6c5ff0031076009347870aefde89f862614d4e48a84013c4d9a6579d", size = 30464, upload-time = "2026-11-13T22:19:30.094Z" },
+    { url = "https://files.pythonhosted.org/packages/03/9b/ef7bc72eea80b6bc5dfbe05b2e086ae2f7663b4d558680786058f932acb9/gradium-0.8.0-py3-none-any.whl", hash = "sha256:df73461ab0a685fbd8438556d7a0d7529a42ea1fe9e12cd584008725dd706bd6", size = 61557, upload-time = "2026-12-29T17:00:41.798Z" },
 ]
 
 [[package]]
@@ -2182,7 +2183,7 @@ llms = [
     { name = "anthropic", specifier = ">=2.25.0" },
     { name = "elevenlabs", specifier = ">=2.86.0" },
     { name = "google-genai", specifier = ">=3.12.0" },
-    { name = "gradium", specifier = ">=0.6.5" },
+    { name = "gradium", specifier = ">=0.8.0" },
     { name = "mcp", specifier = ">=2.4.1" },
     { name = "openai", specifier = ">=3.76.1" },
     { name = "xai-sdk", marker = "python_full_version < '3.15'", specifier = ">=1.21.0" },
