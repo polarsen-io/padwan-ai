@@ -1496,7 +1496,7 @@ wheels = [
 
 [[package]]
 name = "langfuse"
-version = "5.3.0"
+version = "5.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "backoff" },
@@ -1509,9 +1509,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "wrapt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bf/34/09a0cecfa40ccd932ec8047f23d1ffefdba38f774b9fd484b71c336a6729/langfuse-5.3.0.tar.gz", hash = "sha256:be20e84c01e4b1fd9a38116160ec5fe1c925f8e79d79006913575a84e08af669", size = 410152, upload-time = "2026-12-02T09:07:02.366Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e0/67/a9abd9e95f19db994da5a2a25d0c6880f19e28cf8cdea507fec6039ec731/langfuse-5.4.0.tar.gz", hash = "sha256:779990c7c7e1156cb3de50284d6a14eee9220b5874491b627165c4217285f981", size = 461463, upload-time = "2026-12-29T11:06:38.081Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7c/6a/0c9bc8f9d07b1172203076036728b38e2d605e4e0985b419aec18d366368/langfuse-5.3.0-py3-none-any.whl", hash = "sha256:06a9c8971116227394d44f4d616b3c4c21508213b72d4802f0eaa8da96badbce", size = 713944, upload-time = "2026-12-02T09:07:04.268Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/80/588031cc446709d33b464a25768300156df67369dd9a4003c79bfb64a589/langfuse-5.4.0-py3-none-any.whl", hash = "sha256:2dba48c2a3a21c04c49df740e881a69534b40b5878b7bebeda3395f3a82b7752", size = 807123, upload-time = "2026-12-29T11:06:36.457Z" },
 ]
 
 [[package]]
@@ -2152,13 +2152,13 @@ research = [
 
 [package.metadata]
 requires-dist = [
-    { name = "langfuse", marker = "extra == 'langfuse'", specifier = ">=5.3.0" },
+    { name = "langfuse", marker = "extra == 'langfuse'", specifier = ">=5.4.0" },
     { name = "niquests", specifier = ">=3.21.6" },
     { name = "niquests", extras = ["ws"], marker = "extra == 'realtime'", specifier = ">=3.21.6" },
     { name = "opentelemetry-api", marker = "extra == 'langfuse'", specifier = ">=1.46.2" },
     { name = "opentelemetry-api", marker = "extra == 'otel'", specifier = ">=1.46.2" },
     { name = "qh3", specifier = ">=2.1.2" },
-    { name = "urllib3-future", specifier = ">=2.25.912" },
+    { name = "urllib3-future", specifier = ">=2.26.900" },
 ]
 provides-extras = ["langfuse", "otel", "realtime"]
 
@@ -3342,16 +3342,16 @@ wheels = [
 
 [[package]]
 name = "urllib3-future"
-version = "2.25.912"
+version = "2.26.900"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "h11" },
     { name = "jh2" },
     { name = "qh3", marker = "((platform_machine == 'AMD64' and platform_python_implementation == 'CPython') or (platform_machine == 'ARM64' and platform_python_implementation == 'CPython') or (platform_machine == 'arm64' and platform_python_implementation == 'CPython') or (platform_machine == 'armv7l' and platform_python_implementation == 'CPython') or (platform_machine == 'i686' and platform_python_implementation == 'CPython') or (platform_machine == 'ppc64' and platform_python_implementation == 'CPython') or (platform_machine == 'ppc64le' and platform_python_implementation == 'CPython') or (platform_machine == 'riscv64' and platform_python_implementation == 'CPython') or (platform_machine == 'riscv64gc' and platform_python_implementation == 'CPython') or (platform_machine == 's390x' and platform_python_implementation == 'CPython') or (platform_machine == 'x86' and platform_python_implementation == 'CPython') or (platform_machine == 'x86_64' and platform_python_implementation == 'CPython')) and (sys_platform == 'darwin' or sys_platform == 'linux' or sys_platform == 'win32') or platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and (sys_platform == 'linux' or sys_platform == 'win32')" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/04/bb/45d885b407a31c91636aabc7502febeaae9290dbc877c4030ca9371978ab/urllib3_future-2.25.912.tar.gz", hash = "sha256:d8c6154c4e876913e1620d20365060887f70ed088259756397cf39f1d2a18e4c", size = 1761992, upload-time = "2026-12-21T06:09:07.522Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ad/d6/bf2a5f97416e65ed281eb0ddf96d3a7b4c8931a44b889e8f412e038f3262/urllib3_future-2.26.900.tar.gz", hash = "sha256:da9bec94835f11fcbd7cae2182025313a66dacf06c6dc242b9489419388e36a1", size = 1422216, upload-time = "2026-12-29T10:24:02.108Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/61/41/d11fa8255f5675d1a040799cddee3d3836783d15aa777873babb1f38e505/urllib3_future-2.25.912-py3-none-any.whl", hash = "sha256:8a7780d93f07f2cfaf5b433b7daaf02b353371477a8ca32e09bf6c62f1771ebf", size = 923408, upload-time = "2026-12-21T06:09:05.905Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/c1/5d11b92ed582ac148f04f2422086a9c6baf8988f6af1271c546abf365c87/urllib3_future-2.26.900-py3-none-any.whl", hash = "sha256:c7367d0365a06d0374f8967b495436cb8d6ae7555cffb8589cd93f25d7f8a6b1", size = 494612, upload-time = "2026-12-29T10:24:00.638Z" },
 ]
 
 [package.optional-dependencies]
